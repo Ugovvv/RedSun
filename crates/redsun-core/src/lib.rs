@@ -4,6 +4,217 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
+/// Current major version of the persisted project format.
+pub const PROJECT_FORMAT_VERSION: u32 = 1;
+
+/// The immutable identity and compatibility requirements of a project.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectManifest {
+    /// Version of the on-disk project format.
+    pub format_version: u32,
+    /// Immutable project identity.
+    pub project_id: StableId,
+    /// Human-readable project name.
+    pub name: String,
+    /// Minimum compatible engine release in `major.minor.patch` form.
+    pub minimum_engine_version: String,
+}
+
+impl ProjectManifest {
+    /// Parses a deliberately small, strict subset of the v1 TOML manifest.
+    ///
+    /// Comments and empty lines are accepted. Every required key must occur
+    /// exactly once; unknown keys are rejected until the format defines them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid syntax, duplicated or missing fields, an
+    /// unsupported format version, or invalid values.
+    pub fn parse(input: &str) -> Result<Self, ManifestError> {
+        let mut format_version = None;
+        let mut project_id = None;
+        let mut name = None;
+        let mut minimum_engine_version = None;
+
+        for (line_number, raw_line) in input.lines().enumerate() {
+            let line = raw_line
+                .split_once('#')
+                .map_or(raw_line, |(before, _)| before)
+                .trim();
+            if line.is_empty() {
+                continue;
+            }
+            let (key, raw_value) = line.split_once('=').ok_or(ManifestError::InvalidLine {
+                line: line_number + 1,
+            })?;
+            let key = key.trim();
+            let value = raw_value.trim();
+            match key {
+                "format_version" => set_once(
+                    &mut format_version,
+                    parse_format_version(value).map_err(|message| ManifestError::InvalidValue {
+                        line: line_number + 1,
+                        key: key.into(),
+                        message,
+                    })?,
+                    key,
+                )?,
+                "project_id" => set_once(
+                    &mut project_id,
+                    parse_string(value)
+                        .and_then(|id| id.parse::<StableId>().map_err(|error| error.to_string()))
+                        .map_err(|message| ManifestError::InvalidValue {
+                            line: line_number + 1,
+                            key: key.into(),
+                            message,
+                        })?,
+                    key,
+                )?,
+                "name" => set_once(
+                    &mut name,
+                    non_empty(parse_string(value).map_err(|message| {
+                        ManifestError::InvalidValue {
+                            line: line_number + 1,
+                            key: key.into(),
+                            message,
+                        }
+                    })?)
+                    .map_err(|message| ManifestError::InvalidValue {
+                        line: line_number + 1,
+                        key: key.into(),
+                        message,
+                    })?,
+                    key,
+                )?,
+                "minimum_engine_version" => set_once(
+                    &mut minimum_engine_version,
+                    parse_engine_version(value).map_err(|message| ManifestError::InvalidValue {
+                        line: line_number + 1,
+                        key: key.into(),
+                        message,
+                    })?,
+                    key,
+                )?,
+                _ => {
+                    return Err(ManifestError::UnknownKey {
+                        line: line_number + 1,
+                        key: key.into(),
+                    });
+                }
+            }
+        }
+
+        let format_version = format_version.ok_or(ManifestError::MissingKey("format_version"))?;
+        if format_version != PROJECT_FORMAT_VERSION {
+            return Err(ManifestError::UnsupportedFormatVersion(format_version));
+        }
+        Ok(Self {
+            format_version,
+            project_id: project_id.ok_or(ManifestError::MissingKey("project_id"))?,
+            name: name.ok_or(ManifestError::MissingKey("name"))?,
+            minimum_engine_version: minimum_engine_version
+                .ok_or(ManifestError::MissingKey("minimum_engine_version"))?,
+        })
+    }
+}
+
+fn set_once<T>(slot: &mut Option<T>, value: T, key: &str) -> Result<(), ManifestError> {
+    if slot.replace(value).is_some() {
+        return Err(ManifestError::DuplicateKey(key.into()));
+    }
+    Ok(())
+}
+
+fn parse_format_version(value: &str) -> Result<u32, String> {
+    value
+        .parse::<u32>()
+        .map_err(|_| "must be an unsigned integer".into())
+}
+
+fn parse_string(value: &str) -> Result<String, String> {
+    value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .map(str::to_owned)
+        .ok_or_else(|| "must be a quoted string".into())
+}
+
+fn non_empty(value: String) -> Result<String, String> {
+    if value.trim().is_empty() {
+        Err("must not be empty".into())
+    } else {
+        Ok(value)
+    }
+}
+
+fn parse_engine_version(value: &str) -> Result<String, String> {
+    let version = parse_string(value)?;
+    let valid = version.split('.').count() == 3
+        && version
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
+    if valid {
+        Ok(version)
+    } else {
+        Err("must be a quoted major.minor.patch version".into())
+    }
+}
+
+/// A reason a v1 project manifest cannot be loaded safely.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ManifestError {
+    /// A non-empty line is not a `key = value` assignment.
+    InvalidLine {
+        /// One-based source line.
+        line: usize,
+    },
+    /// A required key is missing.
+    MissingKey(&'static str),
+    /// A key appears more than once.
+    DuplicateKey(String),
+    /// A key is not part of the v1 format.
+    UnknownKey {
+        /// One-based source line.
+        line: usize,
+        /// Unknown key.
+        key: String,
+    },
+    /// A key value violates the v1 schema.
+    InvalidValue {
+        /// One-based source line.
+        line: usize,
+        /// Field name.
+        key: String,
+        /// Explanation.
+        message: String,
+    },
+    /// The manifest requires an unsupported major format.
+    UnsupportedFormatVersion(u32),
+}
+
+impl fmt::Display for ManifestError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidLine { line } => {
+                write!(formatter, "line {line} is not a key/value assignment")
+            }
+            Self::MissingKey(key) => write!(formatter, "required key `{key}` is missing"),
+            Self::DuplicateKey(key) => write!(formatter, "key `{key}` appears more than once"),
+            Self::UnknownKey { line, key } => {
+                write!(formatter, "line {line} has unknown key `{key}`")
+            }
+            Self::InvalidValue { line, key, message } => {
+                write!(formatter, "line {line}: invalid `{key}`: {message}")
+            }
+            Self::UnsupportedFormatVersion(version) => {
+                write!(formatter, "project format version {version} is unsupported")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ManifestError {}
+
 /// A stable, persisted, platform-independent identifier.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct StableId(u128);
@@ -293,6 +504,35 @@ mod tests {
                 .parse::<StableId>()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn manifest_parses_a_valid_v1_document() {
+        let manifest = ProjectManifest::parse(
+            "format_version = 1\nproject_id = \"00112233-4455-6677-8899-aabbccddeeff\"\nname = \"Demo\"\nminimum_engine_version = \"0.1.0\"\n",
+        )
+        .unwrap();
+        assert_eq!(manifest.project_id, ID);
+        assert_eq!(manifest.name, "Demo");
+    }
+
+    #[test]
+    fn manifest_rejects_duplicate_unknown_and_invalid_values() {
+        let duplicate = "format_version = 1\nformat_version = 1\nproject_id = \"00112233-4455-6677-8899-aabbccddeeff\"\nname = \"Demo\"\nminimum_engine_version = \"0.1.0\"\n";
+        assert!(matches!(
+            ProjectManifest::parse(duplicate),
+            Err(ManifestError::DuplicateKey(_))
+        ));
+        let unknown = "format_version = 1\nproject_id = \"00112233-4455-6677-8899-aabbccddeeff\"\nname = \"Demo\"\nminimum_engine_version = \"0.1.0\"\nextra = true\n";
+        assert!(matches!(
+            ProjectManifest::parse(unknown),
+            Err(ManifestError::UnknownKey { .. })
+        ));
+        let invalid = "format_version = 1\nproject_id = \"not-an-id\"\nname = \"Demo\"\nminimum_engine_version = \"0.1.0\"\n";
+        assert!(matches!(
+            ProjectManifest::parse(invalid),
+            Err(ManifestError::InvalidValue { .. })
+        ));
     }
 
     #[test]

@@ -5,6 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
+use redsun_core::ProjectManifest;
+
 const MANIFEST: &str = "project.toml";
 const EXAMPLE_PROJECT_ID: &str = "00000000-0000-0000-0000-000000000001";
 
@@ -44,23 +46,8 @@ fn initialize(directory: &Path) -> Result<(), String> {
 fn validate(directory: &Path) -> Result<(), String> {
     let manifest = directory.join(MANIFEST);
     let contents = fs::read_to_string(&manifest).map_err(|error| error.to_string())?;
-    for required in [
-        "format_version = 1",
-        "project_id =",
-        "name =",
-        "minimum_engine_version =",
-    ] {
-        if !contents
-            .lines()
-            .any(|line| line == required || line.starts_with(required))
-        {
-            return Err(format!(
-                "{} is missing required field `{required}`",
-                manifest.display()
-            ));
-        }
-    }
-    println!("valid: {}", directory.display());
+    let project = ProjectManifest::parse(&contents).map_err(|error| error.to_string())?;
+    println!("valid: {} ({})", directory.display(), project.project_id);
     Ok(())
 }
 
