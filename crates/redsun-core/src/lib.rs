@@ -1,5 +1,7 @@
 //! Deterministic, platform-independent project primitives for `RedSun`.
 
+pub mod simulation;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;

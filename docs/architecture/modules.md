@@ -27,4 +27,5 @@ Invariants:
 - Observable collections use a specified deterministic order.
 - An operation or batch either changes all targeted state or leaves it unchanged; a batch applies in staging and returns inverses in undo order.
 - Every mutating operation has a tested inverse before it becomes public. Undo restores semantic content; revisions remain monotonic so stale writes cannot become valid again.
+- Simulation starts with a fixed microsecond timestep, explicit system phase/name ordering and a tick-derived seed. It must remain independent of wall-clock time and implicit randomness.
 - `unsafe` is forbidden in the workspace until a measured need and an invariant-focused review justify it.
