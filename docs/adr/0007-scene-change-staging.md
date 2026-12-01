@@ -14,5 +14,5 @@ The early package workflow needs a real, inspectable boundary between a dry run 
 
 - The selected file must be a `.scene.json` file inside the project's `scenes` directory after canonical path resolution.
 - The full project is validated before modifying a scene, including referenced asset digests.
-- A failed final replacement leaves staged data and its pending record on disk. A dedicated recovery command is still required.
+- A failed final replacement leaves staged data and its pending record on disk. The explicit recovery command can either resume the replacement or discard staging while retaining history.
 - This is not yet a complete package archive, permission system, signature scheme, or multi-scene transaction protocol.

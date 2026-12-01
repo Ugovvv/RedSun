@@ -4,9 +4,12 @@ use std::env;
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
+use std::str::FromStr;
 
 use redsun_core::package::{ChangeSet, Project};
-use redsun_core::project_io::{apply_scene_change, load_project};
+use redsun_core::project_io::{
+    RecoveryAction, apply_scene_change, load_project, recover_scene_change,
+};
 use redsun_core::scene::SceneDocument;
 use redsun_core::{ProjectManifest, ProjectState, StableId};
 
@@ -37,7 +40,12 @@ fn run(arguments: &[String]) -> Result<(), String> {
         {
             apply(Path::new(project), Path::new(scene), Path::new(change_set))
         }
-        _ => Err("usage: redsun-cli <init|validate> <project-directory> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes".into()),
+        [command, project, change_set_id, action, confirmation]
+            if command == "recover" && confirmation == "--yes" =>
+        {
+            recover(Path::new(project), change_set_id, action)
+        }
+        _ => Err("usage: redsun-cli <init|validate> <project-directory> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes".into()),
     }
 }
 
@@ -110,6 +118,24 @@ fn apply(
         commit.change_set_id,
         commit.scene_path.display(),
         commit.history_directory.display()
+    );
+    Ok(())
+}
+
+fn recover(project_directory: &Path, change_set_id: &str, action: &str) -> Result<(), String> {
+    let change_set_id = StableId::from_str(change_set_id).map_err(|error| error.to_string())?;
+    let action = match action {
+        "resume" => RecoveryAction::Resume,
+        "discard" => RecoveryAction::Discard,
+        _ => return Err("recovery action must be `resume` or `discard`".into()),
+    };
+    let recovery = recover_scene_change(project_directory, change_set_id, action)
+        .map_err(|error| error.to_string())?;
+    println!(
+        "recovered {} for {} ({:?})",
+        recovery.change_set_id,
+        recovery.scene_path.display(),
+        recovery.action
     );
     Ok(())
 }

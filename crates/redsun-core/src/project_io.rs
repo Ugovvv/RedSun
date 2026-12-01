@@ -5,7 +5,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::package::{ChangeSet, ChangeSetError, Project};
@@ -209,6 +209,98 @@ pub fn apply_scene_change(
     })
 }
 
+/// Resolves a staged scene change left by an interrupted replacement.
+///
+/// A resumed change replaces the recorded scene with its staged document. A
+/// discarded change removes only staging data; its history backup remains.
+///
+/// # Errors
+///
+/// Returns an error if the journal is missing, malformed, unsafe, or a
+/// filesystem operation fails.
+pub fn recover_scene_change(
+    directory: &Path,
+    change_set_id: StableId,
+    action: RecoveryAction,
+) -> Result<SceneRecovery, SceneCommitError> {
+    let staging = directory.join(".redsun/staging");
+    let pending_path = staging.join(format!("{change_set_id}.pending.json"));
+    let staged_path = staging.join(format!("{change_set_id}.scene.json"));
+    let pending_text =
+        fs::read_to_string(&pending_path).map_err(|source| SceneCommitError::Io {
+            path: pending_path.clone(),
+            source,
+        })?;
+    let pending: PendingSceneCommit =
+        serde_json::from_str(&pending_text).map_err(SceneCommitError::PendingSerialization)?;
+    if pending.format_version != 1 || pending.change_set_id != change_set_id {
+        return Err(SceneCommitError::InvalidPendingRecord(pending_path));
+    }
+    let scene_path = pending_scene_path(directory, &pending.scene_path)?;
+    match action {
+        RecoveryAction::Resume => {
+            let staged =
+                fs::read_to_string(&staged_path).map_err(|source| SceneCommitError::Io {
+                    path: staged_path.clone(),
+                    source,
+                })?;
+            SceneDocument::parse_json(&staged).map_err(SceneCommitError::Scene)?;
+            fs::rename(&staged_path, &scene_path).map_err(|source| SceneCommitError::Io {
+                path: scene_path.clone(),
+                source,
+            })?;
+        }
+        RecoveryAction::Discard => {
+            fs::remove_file(&staged_path).map_err(|source| SceneCommitError::Io {
+                path: staged_path,
+                source,
+            })?;
+        }
+    }
+    fs::remove_file(&pending_path).map_err(|source| SceneCommitError::Io {
+        path: pending_path,
+        source,
+    })?;
+    Ok(SceneRecovery {
+        change_set_id,
+        scene_path,
+        action,
+    })
+}
+
+fn pending_scene_path(directory: &Path, recorded: &str) -> Result<PathBuf, SceneCommitError> {
+    let relative = Path::new(recorded);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return Err(SceneCommitError::InvalidPendingRecord(directory.into()));
+    }
+    let root = directory
+        .canonicalize()
+        .map_err(|source| SceneCommitError::Io {
+            path: directory.into(),
+            source,
+        })?;
+    let scene_path = root.join(relative);
+    let parent = scene_path
+        .parent()
+        .ok_or_else(|| SceneCommitError::InvalidPendingRecord(scene_path.clone()))?;
+    let canonical_parent = parent
+        .canonicalize()
+        .map_err(|source| SceneCommitError::Io {
+            path: parent.into(),
+            source,
+        })?;
+    if !canonical_parent.starts_with(root.join("scenes"))
+        || !scene_path.to_string_lossy().ends_with(".scene.json")
+    {
+        return Err(SceneCommitError::InvalidPendingRecord(scene_path));
+    }
+    Ok(scene_path)
+}
+
 fn project_scene_path(
     directory: &Path,
     scene_path: &Path,
@@ -238,7 +330,8 @@ fn project_scene_path(
     Ok((canonical_scene, relative))
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct PendingSceneCommit {
     format_version: u32,
     change_set_id: StableId,
@@ -254,6 +347,26 @@ pub struct SceneCommit {
     pub scene_path: PathBuf,
     /// Directory containing the original scene and applied change set.
     pub history_directory: PathBuf,
+}
+
+/// Explicit action for resolving an interrupted replacement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RecoveryAction {
+    /// Finish replacing the scene using the staged document.
+    Resume,
+    /// Remove staging data and retain the recorded backup.
+    Discard,
+}
+
+/// Evidence of a completed recovery action.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SceneRecovery {
+    /// Change-set identity resolved by the action.
+    pub change_set_id: StableId,
+    /// Scene selected by the pending journal.
+    pub scene_path: PathBuf,
+    /// Action performed.
+    pub action: RecoveryAction,
 }
 
 /// Failure while staging or committing a change set to one scene.
@@ -278,6 +391,8 @@ pub enum SceneCommitError {
         /// Operating-system error.
         source: std::io::Error,
     },
+    /// A pending journal contains an unsupported or unsafe scene path.
+    InvalidPendingRecord(PathBuf),
     /// A history or staging record already exists for this change-set identity.
     ExistingCommit(StableId),
 }
@@ -301,6 +416,13 @@ impl fmt::Display for SceneCommitError {
             }
             Self::Io { path, source } => {
                 write!(formatter, "cannot update {}: {source}", path.display())
+            }
+            Self::InvalidPendingRecord(path) => {
+                write!(
+                    formatter,
+                    "invalid pending scene-change record near {}",
+                    path.display()
+                )
             }
             Self::ExistingCommit(id) => write!(
                 formatter,
@@ -526,6 +648,41 @@ mod tests {
         .into_state()
         .expect("committed state valid");
         assert!(committed.entity(StableId::from_u128(6)).is_some());
+        fs::remove_dir_all(&directory).expect("remove exact temporary fixture directory");
+    }
+
+    #[test]
+    fn recovery_can_discard_an_interrupted_staged_change() {
+        let directory = temporary_project_directory();
+        write_fixture(&directory);
+        let change_set_id = StableId::from_u128(7);
+        let staging = directory.join(".redsun/staging");
+        fs::create_dir_all(&staging).expect("staging directory");
+        fs::write(
+            staging.join(format!("{change_set_id}.scene.json")),
+            fs::read_to_string(directory.join("scenes/empty.scene.json")).expect("scene source"),
+        )
+        .expect("staged scene");
+        let pending = PendingSceneCommit {
+            format_version: 1,
+            change_set_id,
+            scene_path: "scenes/empty.scene.json".into(),
+        };
+        fs::write(
+            staging.join(format!("{change_set_id}.pending.json")),
+            serde_json::to_string(&pending).expect("pending JSON"),
+        )
+        .expect("pending record");
+
+        let recovery = recover_scene_change(&directory, change_set_id, RecoveryAction::Discard)
+            .expect("discard recovery");
+        assert_eq!(recovery.action, RecoveryAction::Discard);
+        assert!(!staging.join(format!("{change_set_id}.scene.json")).exists());
+        assert!(
+            !staging
+                .join(format!("{change_set_id}.pending.json"))
+                .exists()
+        );
         fs::remove_dir_all(&directory).expect("remove exact temporary fixture directory");
     }
 }
