@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
+use redsun_core::package::{ChangeSet, Project};
 use redsun_core::scene::SceneDocument;
 use redsun_core::{ProjectManifest, ProjectState, StableId};
 
@@ -27,7 +28,10 @@ fn run(arguments: &[String]) -> Result<(), String> {
     match arguments {
         [command, path] if command == "init" => initialize(Path::new(path)),
         [command, path] if command == "validate" => validate(Path::new(path)),
-        _ => Err("usage: redsun-cli <init|validate> <project-directory>".into()),
+        [command, project, scene, change_set] if command == "plan" => {
+            plan(Path::new(project), Path::new(scene), Path::new(change_set))
+        }
+        _ => Err("usage: redsun-cli <init|validate> <project-directory> | plan <project-directory> <scene-file> <change-set.json>".into()),
     }
 }
 
@@ -54,12 +58,37 @@ fn initialize(directory: &Path) -> Result<(), String> {
 }
 
 fn validate(directory: &Path) -> Result<(), String> {
-    let manifest = directory.join(MANIFEST);
-    let contents = fs::read_to_string(&manifest).map_err(|error| error.to_string())?;
-    let project = ProjectManifest::parse(&contents).map_err(|error| error.to_string())?;
+    let project = load_manifest(directory)?;
     validate_scenes(&directory.join("scenes"))?;
     println!("valid: {} ({})", directory.display(), project.project_id);
     Ok(())
+}
+
+fn plan(project_directory: &Path, scene_path: &Path, change_set_path: &Path) -> Result<(), String> {
+    let manifest = load_manifest(project_directory)?;
+    let scene_contents = fs::read_to_string(scene_path).map_err(|error| error.to_string())?;
+    let scene = SceneDocument::parse_json(&scene_contents).map_err(|error| error.to_string())?;
+    let state = scene
+        .clone()
+        .into_state()
+        .map_err(|error| error.to_string())?;
+    let change_set_contents =
+        fs::read_to_string(change_set_path).map_err(|error| error.to_string())?;
+    let change_set =
+        ChangeSet::parse_json(&change_set_contents).map_err(|error| error.to_string())?;
+    let mut project = Project::from_state(manifest, state);
+    project
+        .apply_change_set(&change_set)
+        .map_err(|error| error.to_string())?;
+    let planned = SceneDocument::from_state(scene.scene_id, scene.name, project.state());
+    print!("{}", planned.to_json().map_err(|error| error.to_string())?);
+    Ok(())
+}
+
+fn load_manifest(directory: &Path) -> Result<ProjectManifest, String> {
+    let contents =
+        fs::read_to_string(directory.join(MANIFEST)).map_err(|error| error.to_string())?;
+    ProjectManifest::parse(&contents).map_err(|error| error.to_string())
 }
 
 fn validate_scenes(directory: &Path) -> Result<(), String> {

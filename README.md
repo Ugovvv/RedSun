@@ -13,6 +13,8 @@ Phase 0 is documented and Phase 1 has a deliberately small, tested foundation:
 
 The created project contains `scenes/00000000-0000-0000-0000-000000000002.scene.json`, a valid empty scene snapshot; `validate` checks the manifest and every `*.scene.json` in `scenes/`.
 
+`plan` is read-only: it validates and applies a JSON change set in memory, then writes the planned scene JSON to standard output. It does not modify files; durable package application requires staging and recovery work that is not implemented yet.
+
 Rendering, editors, networking, packages, and game content are not implemented yet. See [progress.md](docs/progress.md) for the precise status.
 
 ## Quick start
@@ -21,6 +23,7 @@ Rendering, editors, networking, packages, and game content are not implemented y
 cargo test --workspace
 cargo run -p redsun-cli -- init examples/minimal
 cargo run -p redsun-cli -- validate examples/minimal
+cargo run -p redsun-cli -- plan examples/minimal examples/minimal/scenes/00000000-0000-0000-0000-000000000011.scene.json examples/change-sets/create-player.json
 ```
 
 ## Repository map

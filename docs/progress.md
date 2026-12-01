@@ -16,7 +16,7 @@ Last updated: 2026-12-01
 
 - The CLI validates manifests and scene snapshots, but a full multi-scene project loader and on-disk asset metadata remain unimplemented.
 - No renderer, window, asset importer, package applier, network stack, editor, or WASM runtime exists yet.
-- Package archive reading, dry-run reporting, permissions, signatures, persistent history, and test execution remain unimplemented. Change sets can now be encoded/decoded as strict JSON, but are not yet an archive or a complete package format.
+- Package archive reading, permissions, signatures, persistent history, and test execution remain unimplemented. The CLI now has a read-only `plan` command that validates a change set against one persisted scene and emits the resulting scene without modifying files; change sets are not yet archives or complete packages.
 - Windows compilation and execution are defined in CI but need a first successful hosted run and later real-hardware validation.
 - Performance, memory, distribution-size, GPU, and school-computer values are provisional until measured on reference hardware.
 

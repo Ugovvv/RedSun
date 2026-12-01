@@ -23,6 +23,12 @@ impl Project {
         }
     }
 
+    /// Combines a validated manifest with an already validated semantic state.
+    #[must_use]
+    pub fn from_state(manifest: ProjectManifest, state: ProjectState) -> Self {
+        Self { manifest, state }
+    }
+
     /// Returns the immutable project manifest.
     #[must_use]
     pub const fn manifest(&self) -> &ProjectManifest {
