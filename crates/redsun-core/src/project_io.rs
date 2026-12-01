@@ -685,4 +685,43 @@ mod tests {
         );
         fs::remove_dir_all(&directory).expect("remove exact temporary fixture directory");
     }
+
+    #[test]
+    fn recovery_can_resume_an_interrupted_staged_change() {
+        let directory = temporary_project_directory();
+        write_fixture(&directory);
+        let change_set_id = StableId::from_u128(8);
+        let staging = directory.join(".redsun/staging");
+        fs::create_dir_all(&staging).expect("staging directory");
+        let replacement = r#"{"format_version":1,"scene_id":"00000000-0000-0000-0000-000000000004","name":"Recovered","entities":[],"resources":[],"relations":[]}"#;
+        fs::write(
+            staging.join(format!("{change_set_id}.scene.json")),
+            replacement,
+        )
+        .expect("staged scene");
+        let pending = PendingSceneCommit {
+            format_version: 1,
+            change_set_id,
+            scene_path: "scenes/empty.scene.json".into(),
+        };
+        fs::write(
+            staging.join(format!("{change_set_id}.pending.json")),
+            serde_json::to_string(&pending).expect("pending JSON"),
+        )
+        .expect("pending record");
+
+        let recovery = recover_scene_change(&directory, change_set_id, RecoveryAction::Resume)
+            .expect("resume recovery");
+        assert_eq!(recovery.action, RecoveryAction::Resume);
+        assert_eq!(
+            SceneDocument::parse_json(
+                &fs::read_to_string(directory.join("scenes/empty.scene.json"))
+                    .expect("recovered scene")
+            )
+            .expect("valid recovered scene")
+            .name,
+            "Recovered"
+        );
+        fs::remove_dir_all(&directory).expect("remove exact temporary fixture directory");
+    }
 }
