@@ -16,6 +16,8 @@ The archive encoding and optional signature scheme are deliberately deferred; th
 
 The initial implementation provides the in-memory transaction core: it verifies the target project ID and base revision, applies the ordered operations atomically, and stores semantic inverses for undo. Archive reading and permissions are subsequent work.
 
+The transaction document is now serializable as strict JSON with `id`, `target_project_id`, `base_revision`, and `operations`; syntax decoding does not apply it. The receiver still validates the target, base revision and each operation before it changes state. This JSON document is the precursor to `ops.json`, not the full archive manifest.
+
 ## Manifest requirements
 
 The manifest declares package ID and version, intended project ID, base revision/hash, minimum engine and project-format versions, requested permissions, capability tier, dependencies, WASM presence, and required validations. A package that targets another project or an incompatible major format is rejected.

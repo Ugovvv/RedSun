@@ -312,7 +312,7 @@ impl<'de> Deserialize<'de> for StableId {
 }
 
 /// A monotonically increasing revision of project state.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct Revision(u64);
 
 impl Revision {
@@ -719,7 +719,7 @@ fn validate_content_hash(content_hash: &str) -> Result<(), OperationError> {
 }
 
 /// A typed, reversible mutation of project state.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Operation {
     /// Adds a new entity with a non-reusable ID.
     CreateEntity {

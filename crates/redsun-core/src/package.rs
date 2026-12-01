@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{Operation, OperationError, ProjectManifest, ProjectState, Revision, StableId};
 
 /// A loaded project with a manifest and mutable semantic state.
@@ -161,7 +163,8 @@ struct HistoryEntry {
 }
 
 /// A validated transaction plan produced by a package reader or agent client.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct ChangeSet {
     /// Immutable change-set identity for history and diagnostics.
     pub id: StableId,
@@ -174,6 +177,29 @@ pub struct ChangeSet {
 }
 
 impl ChangeSet {
+    /// Decodes an UTF-8 JSON transaction plan.
+    ///
+    /// Syntax decoding does not apply the plan; target, base-revision and
+    /// operation validation still occur in [`Project::apply_change_set`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid JSON or unknown fields.
+    pub fn parse_json(input: &str) -> Result<Self, ChangeSetJsonError> {
+        serde_json::from_str(input).map_err(ChangeSetJsonError)
+    }
+
+    /// Writes deterministic pretty JSON with a final newline.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error only when serialization fails.
+    pub fn to_json(&self) -> Result<String, ChangeSetJsonError> {
+        let mut json = serde_json::to_string_pretty(self).map_err(ChangeSetJsonError)?;
+        json.push('\n');
+        Ok(json)
+    }
+
     fn rebased(&self, base_revision: Revision) -> Self {
         let mut revision = base_revision;
         let operations = self
@@ -193,6 +219,18 @@ impl ChangeSet {
         }
     }
 }
+
+/// JSON transaction document parsing or encoding failure.
+#[derive(Debug)]
+pub struct ChangeSetJsonError(serde_json::Error);
+
+impl fmt::Display for ChangeSetJsonError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "invalid change-set JSON: {}", self.0)
+    }
+}
+
+impl std::error::Error for ChangeSetJsonError {}
 
 /// Undo data created only after a change set applies successfully.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -340,5 +378,22 @@ mod tests {
         history.redo(&mut project).unwrap();
         assert!(project.state().entity(ENTITY_ID).is_some());
         assert_eq!((history.undo_len(), history.redo_len()), (1, 0));
+    }
+
+    #[test]
+    fn change_set_round_trips_through_json_without_unknown_fields() {
+        let change_set = ChangeSet {
+            id: CHANGE_SET_ID,
+            target_project_id: PROJECT_ID,
+            base_revision: Revision::initial(),
+            operations: vec![Operation::CreateEntity {
+                expected_revision: Revision::initial(),
+                id: ENTITY_ID,
+                name: "Player".into(),
+            }],
+        };
+        let json = change_set.to_json().unwrap();
+        assert_eq!(ChangeSet::parse_json(&json).unwrap(), change_set);
+        assert!(ChangeSet::parse_json("{\"unexpected\":true}").is_err());
     }
 }
