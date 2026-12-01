@@ -42,6 +42,8 @@ Project loading reads every `*.scene.json` file under `scenes/`, validates it in
 
 Assets remain in open source formats where available: glTF, PNG, WAV/OGG, and MIDI are initial targets. Every import has a sidecar metadata document containing `asset_id`, `content_hash` (`sha256:<lowercase-hex>`), declared license, source/origin, type, and import settings. The content hash detects accidental modification; the asset ID preserves identity through renames.
 
+`redsun-cli validate` reads every asset referenced by every scene and rejects the project if its bytes do not match the recorded SHA-256 digest. This check happens before a project is considered valid for further tooling.
+
 ## Versioning and migration
 
 Readers reject unknown major format versions. Migrations are explicit, monotonic, idempotent, and covered by before/after fixtures. Derived indexes can always be rebuilt from source files.

@@ -11,7 +11,7 @@ Phase 0 is documented and Phase 1 has a deliberately small, tested foundation:
 - typed, reversible project operations;
 - a headless CLI that creates and validates a minimal project.
 
-The created project contains `scenes/00000000-0000-0000-0000-000000000002.scene.json`, a valid empty scene snapshot; `validate` checks the manifest and every `*.scene.json` in `scenes/`.
+The created project contains `scenes/00000000-0000-0000-0000-000000000002.scene.json`, a valid empty scene snapshot; `validate` checks the manifest, every `*.scene.json` in `scenes/`, and the SHA-256 digest of every referenced asset.
 
 `plan` is read-only: it validates and applies a JSON change set in memory, then writes the planned scene JSON to standard output. It does not modify files; durable package application requires staging and recovery work that is not implemented yet.
 
