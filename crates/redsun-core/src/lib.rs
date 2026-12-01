@@ -619,7 +619,7 @@ impl ProjectState {
         }
     }
 
-    /// Applies all operations or none of them, returning inverses in undo order.
+    /// Applies all operations or none of them, returning semantic inverses in undo order.
     ///
     /// Each operation must use the revision that follows the prior operation in
     /// the batch. This makes a batch safe to serialize as a package transaction.
@@ -639,6 +639,25 @@ impl ProjectState {
         inverses.reverse();
         *self = staging;
         Ok(inverses)
+    }
+
+    /// Applies semantic inverses returned by [`Self::apply`] or [`Self::apply_batch`].
+    ///
+    /// Inverses are rebased to the current revision one at a time. This keeps
+    /// revisions monotonic while restoring the prior semantic content.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error and preserves this state if any inverse cannot be
+    /// applied after rebasing.
+    pub fn apply_undo(&mut self, inverses: &[Operation]) -> Result<(), OperationError> {
+        let mut staging = self.clone();
+        for inverse in inverses {
+            let rebased = inverse.with_expected_revision(staging.revision);
+            staging.apply(&rebased)?;
+        }
+        *self = staging;
+        Ok(())
     }
 }
 
@@ -769,6 +788,66 @@ impl Operation {
             | Self::RemoveRelation {
                 expected_revision, ..
             } => *expected_revision,
+        }
+    }
+
+    /// Returns an otherwise identical operation with a new revision precondition.
+    #[must_use]
+    pub fn with_expected_revision(&self, expected_revision: Revision) -> Self {
+        match self {
+            Self::CreateEntity { id, name, .. } => Self::CreateEntity {
+                expected_revision,
+                id: *id,
+                name: name.clone(),
+            },
+            Self::RenameEntity { id, name, .. } => Self::RenameEntity {
+                expected_revision,
+                id: *id,
+                name: name.clone(),
+            },
+            Self::DeleteEntity { id, .. } => Self::DeleteEntity {
+                expected_revision,
+                id: *id,
+            },
+            Self::CreateResource {
+                id,
+                kind,
+                path,
+                content_hash,
+                ..
+            } => Self::CreateResource {
+                expected_revision,
+                id: *id,
+                kind: *kind,
+                path: path.clone(),
+                content_hash: content_hash.clone(),
+            },
+            Self::DeleteResource { id, .. } => Self::DeleteResource {
+                expected_revision,
+                id: *id,
+            },
+            Self::AddRelation {
+                source,
+                target,
+                kind,
+                ..
+            } => Self::AddRelation {
+                expected_revision,
+                source: *source,
+                target: *target,
+                kind: *kind,
+            },
+            Self::RemoveRelation {
+                source,
+                target,
+                kind,
+                ..
+            } => Self::RemoveRelation {
+                expected_revision,
+                source: *source,
+                target: *target,
+                kind: *kind,
+            },
         }
     }
 }
@@ -968,6 +1047,30 @@ mod tests {
         ));
         assert_eq!(state.revision(), Revision::initial());
         assert_eq!(state.entities().count(), 0);
+    }
+
+    #[test]
+    fn undo_rebases_inverse_revisions_and_restores_batch_content() {
+        let mut state = ProjectState::new();
+        let operations = [
+            Operation::CreateEntity {
+                expected_revision: Revision::initial(),
+                id: ID,
+                name: "Player".into(),
+            },
+            Operation::CreateResource {
+                expected_revision: Revision(1),
+                id: RESOURCE_ID,
+                kind: ResourceKind::Mesh,
+                path: "assets/player.glb".into(),
+                content_hash: HASH.into(),
+            },
+        ];
+        let inverses = state.apply_batch(&operations).unwrap();
+        state.apply_undo(&inverses).unwrap();
+        assert_eq!(state.entities().count(), 0);
+        assert_eq!(state.resources().count(), 0);
+        assert_eq!(state.revision(), Revision(4));
     }
 
     #[test]
