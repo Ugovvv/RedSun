@@ -74,9 +74,17 @@ impl EntityRegistry {
 }
 
 /// Deterministic storage for one component type.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ComponentStore<T> {
     components: BTreeMap<StableId, T>,
+}
+
+impl<T> Default for ComponentStore<T> {
+    fn default() -> Self {
+        Self {
+            components: BTreeMap::new(),
+        }
+    }
 }
 
 impl<T> ComponentStore<T> {

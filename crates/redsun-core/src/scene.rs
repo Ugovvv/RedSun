@@ -5,6 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ecs::{ComponentStore, EcsError, EntityRegistry};
 use crate::{Operation, ProjectState, Relation, ResourceKind, Revision, StableId};
 
 /// Current scene-document format version.
@@ -56,6 +57,34 @@ pub struct Transform {
     pub z_mm: i32,
     /// Yaw around the vertical axis in millidegrees.
     pub yaw_mdeg: i32,
+}
+
+/// Loaded scene data split into semantic state and deterministic ECS stores.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SceneRuntime {
+    state: ProjectState,
+    entities: EntityRegistry,
+    transforms: ComponentStore<Transform>,
+}
+
+impl SceneRuntime {
+    /// Returns the semantic state associated with this scene.
+    #[must_use]
+    pub const fn state(&self) -> &ProjectState {
+        &self.state
+    }
+
+    /// Returns the deterministic entity registry.
+    #[must_use]
+    pub const fn entities(&self) -> &EntityRegistry {
+        &self.entities
+    }
+
+    /// Returns persisted transform components.
+    #[must_use]
+    pub const fn transforms(&self) -> &ComponentStore<Transform> {
+        &self.transforms
+    }
 }
 
 /// Persisted resource metadata.
@@ -113,6 +142,44 @@ impl SceneDocument {
         let mut document = Self::from_state(self.scene_id, self.name.clone(), state);
         for entity in &mut document.entities {
             entity.transform = transforms.get(&entity.id).copied().flatten();
+        }
+        document
+    }
+
+    /// Loads the scene into semantic and ECS runtime stores.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when document or ECS invariants are violated.
+    pub fn into_runtime(self) -> Result<SceneRuntime, SceneError> {
+        let state = self.clone().into_state()?;
+        let mut entities = EntityRegistry::default();
+        let mut transforms = ComponentStore::default();
+        for entity in self.entities {
+            entities.spawn(entity.id).map_err(SceneError::Ecs)?;
+            if let Some(transform) = entity.transform {
+                entities
+                    .attach(&mut transforms, entity.id, transform)
+                    .map_err(SceneError::Ecs)?;
+            }
+        }
+        Ok(SceneRuntime {
+            state,
+            entities,
+            transforms,
+        })
+    }
+
+    /// Writes a scene snapshot from a loaded runtime.
+    #[must_use]
+    pub fn from_runtime(
+        scene_id: StableId,
+        name: impl Into<String>,
+        runtime: &SceneRuntime,
+    ) -> Self {
+        let mut document = Self::from_state(scene_id, name, runtime.state());
+        for entity in &mut document.entities {
+            entity.transform = runtime.transforms().get(entity.id).copied();
         }
         document
     }
@@ -206,6 +273,8 @@ pub enum SceneError {
     EmptyName,
     /// A semantic operation was invalid.
     Operation(crate::OperationError),
+    /// ECS loading invariants failed.
+    Ecs(EcsError),
 }
 
 impl fmt::Display for SceneError {
@@ -219,6 +288,7 @@ impl fmt::Display for SceneError {
             Self::Operation(error) => {
                 write!(formatter, "scene violates project invariants: {error}")
             }
+            Self::Ecs(error) => write!(formatter, "scene violates ECS invariants: {error}"),
         }
     }
 }
@@ -286,6 +356,21 @@ mod tests {
         assert_eq!(
             rebuilt.entities[0].transform,
             original.entities[0].transform
+        );
+    }
+
+    #[test]
+    fn scene_runtime_populates_ecs_and_round_trips_components() {
+        let original = document();
+        let runtime = original.clone().into_runtime().unwrap();
+        assert!(runtime.entities().contains(ENTITY_ID));
+        assert_eq!(
+            runtime.transforms().get(ENTITY_ID),
+            original.entities[0].transform.as_ref()
+        );
+        assert_eq!(
+            SceneDocument::from_runtime(SCENE_ID, "Main", &runtime),
+            original
         );
     }
 
