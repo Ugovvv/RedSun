@@ -6,7 +6,7 @@ Last updated: 2026-12-01
 
 - Repository initialized as a Rust workspace under dual MIT/Apache-2.0 licensing.
 - Initial architecture, project format, package format, module boundaries, budgets, and cross-platform test plan recorded.
-- Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; a fixed-step deterministic scheduler; and a headless CLI.
+- Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; a fixed-step deterministic scheduler; first ECS component storage; and a headless CLI.
 
 ## In progress
 
@@ -22,5 +22,5 @@ Last updated: 2026-12-01
 ## Next steps
 
 1. Persist scene/resource metadata and reconstruct the semantic graph from it.
-2. Add the first ECS component storage on top of the deterministic schedule.
+2. Integrate ECS entities with persisted project scenes and component definitions.
 3. Run and record Windows CI; collect the school hardware inventory when access is available.

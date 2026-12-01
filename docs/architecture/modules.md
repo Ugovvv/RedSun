@@ -16,7 +16,7 @@ Studio / Agent API / Package CLI / Player
 
 Initial crates:
 
-- `redsun-core`: IDs, revisions, project state, operations, validation, deterministic primitives.
+- `redsun-core`: IDs, revisions, project state, operations, validation, deterministic primitives and the first ECS storage.
 - `redsun-cli`: headless automation boundary. It may depend on `redsun-core`; `redsun-core` never depends on it.
 
 Planned crates are created only when their boundary is implementable and testable: `redsun-project`, `redsun-ecs`, `redsun-assets`, `redsun-ops`, `redsun-platform`, `redsun-gfx`, then product crates.
@@ -28,4 +28,5 @@ Invariants:
 - An operation or batch either changes all targeted state or leaves it unchanged; a batch applies in staging and returns inverses in undo order.
 - Every mutating operation has a tested inverse before it becomes public. Undo restores semantic content; revisions remain monotonic so stale writes cannot become valid again.
 - Simulation starts with a fixed microsecond timestep, explicit system phase/name ordering and a tick-derived seed. It must remain independent of wall-clock time and implicit randomness.
+- ECS entities use `StableId`; each typed component store is ordered by that ID. Despawn receives all applicable stores and removes components, preventing orphaned component data.
 - `unsafe` is forbidden in the workspace until a measured need and an invariant-focused review justify it.
