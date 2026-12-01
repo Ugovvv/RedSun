@@ -16,11 +16,11 @@ Last updated: 2026-12-01
 
 - The CLI loads and validates manifests, all persisted scene snapshots (each preserving its own runtime), and the SHA-256 digest of every scene-referenced asset.
 - No renderer, window, asset importer, package applier, network stack, editor, or WASM runtime exists yet.
-- Package archive reading, permissions, signatures, persistent history, and test execution remain unimplemented. The CLI now has a read-only `plan` command that validates a change set against one persisted scene and emits the resulting scene without modifying files; change sets are not yet archives or complete packages.
+- Package archive reading, permissions, signatures, recovery commands, and test execution remain unimplemented. The CLI has a read-only `plan` command and an explicitly confirmed `apply` command that stages a change, retains an on-disk backup plus change-set history, then replaces one scene; change sets are not yet archives or complete packages.
 - Windows compilation and execution are defined in CI but need a first successful hosted run and later real-hardware validation.
 - Performance, memory, distribution-size, GPU, and school-computer values are provisional until measured on reference hardware.
 
 ## Next steps
 
-1. Implement durable package application: staging area, recovery, persistent history and explicit confirmation boundaries.
+1. Add the recovery command for interrupted staged scene changes, then design project-wide/multi-scene transactions.
 2. Run and record Windows CI; collect the school hardware inventory when access is available.

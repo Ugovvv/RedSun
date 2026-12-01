@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use redsun_core::package::{ChangeSet, Project};
-use redsun_core::project_io::load_project;
+use redsun_core::project_io::{apply_scene_change, load_project};
 use redsun_core::scene::SceneDocument;
 use redsun_core::{ProjectManifest, ProjectState, StableId};
 
@@ -32,7 +32,12 @@ fn run(arguments: &[String]) -> Result<(), String> {
         [command, project, scene, change_set] if command == "plan" => {
             plan(Path::new(project), Path::new(scene), Path::new(change_set))
         }
-        _ => Err("usage: redsun-cli <init|validate> <project-directory> | plan <project-directory> <scene-file> <change-set.json>".into()),
+        [command, project, scene, change_set, confirmation]
+            if command == "apply" && confirmation == "--yes" =>
+        {
+            apply(Path::new(project), Path::new(scene), Path::new(change_set))
+        }
+        _ => Err("usage: redsun-cli <init|validate> <project-directory> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes".into()),
     }
 }
 
@@ -86,6 +91,26 @@ fn plan(project_directory: &Path, scene_path: &Path, change_set_path: &Path) -> 
         .map_err(|error| error.to_string())?;
     let planned = scene.from_state_preserving_components(project.state());
     print!("{}", planned.to_json().map_err(|error| error.to_string())?);
+    Ok(())
+}
+
+fn apply(
+    project_directory: &Path,
+    scene_path: &Path,
+    change_set_path: &Path,
+) -> Result<(), String> {
+    let change_set_contents =
+        fs::read_to_string(change_set_path).map_err(|error| error.to_string())?;
+    let change_set =
+        ChangeSet::parse_json(&change_set_contents).map_err(|error| error.to_string())?;
+    let commit = apply_scene_change(project_directory, scene_path, &change_set)
+        .map_err(|error| error.to_string())?;
+    println!(
+        "applied {} to {}; backup: {}",
+        commit.change_set_id,
+        commit.scene_path.display(),
+        commit.history_directory.display()
+    );
     Ok(())
 }
 
