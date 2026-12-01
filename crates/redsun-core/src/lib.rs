@@ -333,7 +333,7 @@ impl Revision {
         Self(value)
     }
 
-    fn next(self) -> Self {
+    pub(crate) fn next(self) -> Self {
         Self(self.0.saturating_add(1))
     }
 }

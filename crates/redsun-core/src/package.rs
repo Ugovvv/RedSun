@@ -75,6 +75,91 @@ impl Project {
     }
 }
 
+/// In-memory undo/redo history for transactions applied to one project.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ChangeHistory {
+    undo: Vec<HistoryEntry>,
+    redo: Vec<HistoryEntry>,
+}
+
+impl ChangeHistory {
+    /// Applies and records a change set, discarding any redo branch.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error without changing the project or history when applying
+    /// the change set fails.
+    pub fn apply(
+        &mut self,
+        project: &mut Project,
+        change_set: ChangeSet,
+    ) -> Result<(), ChangeSetError> {
+        let applied = project.apply_change_set(&change_set)?;
+        self.undo.push(HistoryEntry {
+            change_set,
+            applied,
+        });
+        self.redo.clear();
+        Ok(())
+    }
+
+    /// Undoes the most recent successful transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is nothing to undo or semantic undo fails.
+    pub fn undo(&mut self, project: &mut Project) -> Result<(), HistoryError> {
+        let entry = self.undo.pop().ok_or(HistoryError::NothingToUndo)?;
+        project
+            .undo_change_set(&entry.applied)
+            .map_err(HistoryError::Operation)?;
+        self.redo.push(entry);
+        Ok(())
+    }
+
+    /// Reapplies the most recently undone transaction against the current revision.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is nothing to redo or project invariants no
+    /// longer allow the transaction. A failed redo stays available for retry.
+    pub fn redo(&mut self, project: &mut Project) -> Result<(), HistoryError> {
+        let entry = self
+            .redo
+            .last()
+            .cloned()
+            .ok_or(HistoryError::NothingToRedo)?;
+        let rebased = entry.change_set.rebased(project.state().revision());
+        let applied = project
+            .apply_change_set(&rebased)
+            .map_err(HistoryError::ChangeSet)?;
+        self.redo.pop();
+        self.undo.push(HistoryEntry {
+            change_set: rebased,
+            applied,
+        });
+        Ok(())
+    }
+
+    /// Returns the number of entries available for undo.
+    #[must_use]
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Returns the number of entries available for redo.
+    #[must_use]
+    pub fn redo_len(&self) -> usize {
+        self.redo.len()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct HistoryEntry {
+    change_set: ChangeSet,
+    applied: AppliedChangeSet,
+}
+
 /// A validated transaction plan produced by a package reader or agent client.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChangeSet {
@@ -86,6 +171,27 @@ pub struct ChangeSet {
     pub base_revision: Revision,
     /// Ordered operations to apply atomically.
     pub operations: Vec<Operation>,
+}
+
+impl ChangeSet {
+    fn rebased(&self, base_revision: Revision) -> Self {
+        let mut revision = base_revision;
+        let operations = self
+            .operations
+            .iter()
+            .map(|operation| {
+                let rebased = operation.with_expected_revision(revision);
+                revision = revision.next();
+                rebased
+            })
+            .collect();
+        Self {
+            id: self.id,
+            target_project_id: self.target_project_id,
+            base_revision,
+            operations,
+        }
+    }
 }
 
 /// Undo data created only after a change set applies successfully.
@@ -137,6 +243,32 @@ impl fmt::Display for ChangeSetError {
 
 impl std::error::Error for ChangeSetError {}
 
+/// History command failure.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HistoryError {
+    /// No transaction has been applied through this history.
+    NothingToUndo,
+    /// No transaction has been undone through this history.
+    NothingToRedo,
+    /// Undo could not restore semantic content.
+    Operation(OperationError),
+    /// Redo transaction did not apply to current state.
+    ChangeSet(ChangeSetError),
+}
+
+impl fmt::Display for HistoryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NothingToUndo => formatter.write_str("there is no transaction to undo"),
+            Self::NothingToRedo => formatter.write_str("there is no transaction to redo"),
+            Self::Operation(error) => write!(formatter, "undo failed: {error}"),
+            Self::ChangeSet(error) => write!(formatter, "redo failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for HistoryError {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,5 +318,27 @@ mod tests {
             project.apply_change_set(&change_set),
             Err(ChangeSetError::WrongTarget { .. })
         ));
+    }
+
+    #[test]
+    fn history_rebases_and_redoes_a_change_set() {
+        let mut project = project();
+        let mut history = ChangeHistory::default();
+        let change_set = ChangeSet {
+            id: CHANGE_SET_ID,
+            target_project_id: PROJECT_ID,
+            base_revision: Revision::initial(),
+            operations: vec![Operation::CreateEntity {
+                expected_revision: Revision::initial(),
+                id: ENTITY_ID,
+                name: "Player".into(),
+            }],
+        };
+        history.apply(&mut project, change_set).unwrap();
+        history.undo(&mut project).unwrap();
+        assert!(project.state().entity(ENTITY_ID).is_none());
+        history.redo(&mut project).unwrap();
+        assert!(project.state().entity(ENTITY_ID).is_some());
+        assert_eq!((history.undo_len(), history.redo_len()), (1, 0));
     }
 }
