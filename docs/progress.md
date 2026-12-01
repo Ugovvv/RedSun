@@ -10,7 +10,7 @@ Last updated: 2026-12-01
 
 ## In progress
 
-- Phase 1: extend the data core from the seed model to resources, scenes, ECS, persistent project loading, and deterministic simulation.
+- Phase 1: extend the data core from the seed model to resources, scenes, ECS, persistent project loading, and deterministic simulation. The headless CLI can now run the transform system for a fixed tick count and emit the resulting scene snapshots.
 
 ## Known limitations
 

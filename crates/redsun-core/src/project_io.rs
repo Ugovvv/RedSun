@@ -36,6 +36,11 @@ impl LoadedProject {
     pub fn scenes(&self) -> impl Iterator<Item = (StableId, &SceneRuntime)> {
         self.scenes.iter().map(|(id, scene)| (*id, scene))
     }
+
+    /// Iterates mutable scene runtimes in stable scene-ID order.
+    pub fn scenes_mut(&mut self) -> impl Iterator<Item = (StableId, &mut SceneRuntime)> {
+        self.scenes.iter_mut().map(|(id, scene)| (*id, scene))
+    }
 }
 
 /// Loads a project manifest and all `*.scene.json` files in its `scenes` folder.

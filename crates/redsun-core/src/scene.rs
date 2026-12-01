@@ -80,6 +80,7 @@ pub struct TransformVelocity {
 /// Loaded scene data split into semantic state and deterministic ECS stores.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SceneRuntime {
+    name: String,
     state: ProjectState,
     entities: EntityRegistry,
     transforms: ComponentStore<Transform>,
@@ -87,6 +88,12 @@ pub struct SceneRuntime {
 }
 
 impl SceneRuntime {
+    /// Returns the scene display name retained from the persisted snapshot.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Returns the semantic state associated with this scene.
     #[must_use]
     pub const fn state(&self) -> &ProjectState {
@@ -207,6 +214,7 @@ impl SceneDocument {
             }
         }
         Ok(SceneRuntime {
+            name: self.name,
             state,
             entities,
             transforms,

@@ -11,6 +11,8 @@ use redsun_core::project_io::{
     RecoveryAction, apply_scene_change, load_project, recover_scene_change,
 };
 use redsun_core::scene::SceneDocument;
+use redsun_core::scene::TransformIntegrationSystem;
+use redsun_core::simulation::FixedScheduler;
 use redsun_core::{ProjectManifest, ProjectState, StableId};
 
 const MANIFEST: &str = "project.toml";
@@ -32,6 +34,9 @@ fn run(arguments: &[String]) -> Result<(), String> {
     match arguments {
         [command, path] if command == "init" => initialize(Path::new(path)),
         [command, path] if command == "validate" => validate(Path::new(path)),
+        [command, project, ticks] if command == "simulate" => {
+            simulate(Path::new(project), ticks)
+        }
         [command, project, scene, change_set] if command == "plan" => {
             plan(Path::new(project), Path::new(scene), Path::new(change_set))
         }
@@ -45,7 +50,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
         {
             recover(Path::new(project), change_set_id, action)
         }
-        _ => Err("usage: redsun-cli <init|validate> <project-directory> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes".into()),
+        _ => Err("usage: redsun-cli <init|validate> <project-directory> | simulate <project-directory> <ticks> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes".into()),
     }
 }
 
@@ -78,6 +83,31 @@ fn validate(directory: &Path) -> Result<(), String> {
         directory.display(),
         project.manifest().project_id
     );
+    Ok(())
+}
+
+fn simulate(directory: &Path, ticks: &str) -> Result<(), String> {
+    let ticks = ticks
+        .parse::<u64>()
+        .map_err(|_| "ticks must be a non-negative integer".to_owned())?;
+    let mut project = load_project(directory).map_err(|error| error.to_string())?;
+    for (_, scene) in project.scenes_mut() {
+        let mut scheduler = FixedScheduler::new(16_666, 0).map_err(|error| error.to_string())?;
+        scheduler
+            .add_system(10, "transform-integration", TransformIntegrationSystem)
+            .map_err(|error| error.to_string())?;
+        for _ in 0..ticks {
+            scheduler.tick(scene);
+        }
+    }
+    for (scene_id, scene) in project.scenes() {
+        print!(
+            "{}",
+            SceneDocument::from_runtime(scene_id, scene.name(), scene)
+                .to_json()
+                .map_err(|error| error.to_string())?
+        );
+    }
     Ok(())
 }
 

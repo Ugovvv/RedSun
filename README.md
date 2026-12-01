@@ -23,6 +23,7 @@ Rendering, editors, networking, packages, and game content are not implemented y
 cargo test --workspace
 cargo run -p redsun-cli -- init examples/minimal
 cargo run -p redsun-cli -- validate examples/minimal
+cargo run -p redsun-cli -- simulate examples/minimal 60
 cargo run -p redsun-cli -- plan examples/minimal examples/minimal/scenes/00000000-0000-0000-0000-000000000011.scene.json examples/change-sets/create-player.json
 cargo run -p redsun-cli -- apply examples/minimal examples/minimal/scenes/00000000-0000-0000-0000-000000000011.scene.json examples/change-sets/create-player.json --yes
 ```
