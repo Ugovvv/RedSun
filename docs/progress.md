@@ -22,6 +22,7 @@ Last updated: 2026-12-01
 
 ## Next steps
 
-1. Persist scene/resource metadata and reconstruct the semantic graph from it.
-2. Integrate ECS entities with persisted project scenes and component definitions.
-3. Run and record Windows CI; collect the school hardware inventory when access is available.
+1. Add a complete multi-scene project loader that reconstructs semantic state and component stores without flattening scene boundaries.
+2. Connect persisted components to ECS runtime stores and execute a deterministic transform-system fixture through the fixed scheduler.
+3. Implement durable package application: staging area, recovery, persistent history and explicit confirmation boundaries.
+4. Run and record Windows CI; collect the school hardware inventory when access is available.
