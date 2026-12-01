@@ -2,11 +2,14 @@
 
 pub mod ecs;
 pub mod package;
+pub mod scene;
 pub mod simulation;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Current major version of the persisted project format.
 pub const PROJECT_FORMAT_VERSION: u32 = 1;
@@ -289,6 +292,25 @@ impl FromStr for StableId {
     }
 }
 
+impl Serialize for StableId {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for StableId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        value.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// A monotonically increasing revision of project state.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Revision(u64);
@@ -304,6 +326,11 @@ impl Revision {
     #[must_use]
     pub const fn get(self) -> u64 {
         self.0
+    }
+
+    /// Reconstructs a revision from persisted or derived state inside core.
+    pub(crate) const fn from_raw(value: u64) -> Self {
+        Self(value)
     }
 
     fn next(self) -> Self {
@@ -334,7 +361,7 @@ pub struct Resource {
 }
 
 /// Initial public resource classifications.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum ResourceKind {
     /// A raster image or texture source.
     Image,
@@ -349,14 +376,14 @@ pub enum ResourceKind {
 }
 
 /// A directed, inspectable relation in the project semantic graph.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum RelationKind {
     /// The source object consumes or references the target object.
     Uses,
 }
 
 /// A deterministic relation record between two project objects.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct Relation {
     /// Referencing object.
     pub source: StableId,

@@ -14,7 +14,7 @@ Last updated: 2026-12-01
 
 ## Known limitations
 
-- Manifest parsing intentionally accepts only the currently specified v1 keys. Full project loading and on-disk scene/resource metadata are not implemented.
+- The CLI validates manifests and scene snapshots, but a full multi-scene project loader and on-disk asset metadata remain unimplemented.
 - No renderer, window, asset importer, package applier, network stack, editor, or WASM runtime exists yet.
 - Package archive reading, dry-run reporting, permissions, signatures, persistent history, and test execution remain unimplemented; only the in-memory transaction core exists.
 - Windows compilation and execution are defined in CI but need a first successful hosted run and later real-hardware validation.

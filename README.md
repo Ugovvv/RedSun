@@ -11,6 +11,8 @@ Phase 0 is documented and Phase 1 has a deliberately small, tested foundation:
 - typed, reversible project operations;
 - a headless CLI that creates and validates a minimal project.
 
+The created project contains `scenes/00000000-0000-0000-0000-000000000002.scene.json`, a valid empty scene snapshot; `validate` checks the manifest and every `*.scene.json` in `scenes/`.
+
 Rendering, editors, networking, packages, and game content are not implemented yet. See [progress.md](docs/progress.md) for the precise status.
 
 ## Quick start

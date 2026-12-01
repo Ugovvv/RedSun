@@ -19,6 +19,23 @@ my-game/
 
 All persisted IDs are canonical lower-case UUID strings. An ID is never reused after deletion. Links use IDs, not paths or display names. Paths are relative, `/`-separated, and must not escape the project root.
 
+## Scene document
+
+A scene is a JSON object with no unknown top-level fields:
+
+```json
+{
+  "format_version": 1,
+  "scene_id": "lower-case UUID",
+  "name": "Main",
+  "entities": [{"id": "lower-case UUID", "name": "Player"}],
+  "resources": [{"id": "lower-case UUID", "kind": "Mesh", "path": "assets/player.glb", "content_hash": "sha256:<64 lower-case hex digits>"}],
+  "relations": [{"source": "entity UUID", "target": "resource UUID", "kind": "Uses"}]
+}
+```
+
+The v1 implementation validates that every relation endpoint exists, resource paths are project-relative and safe, hashes use the canonical SHA-256 form, and IDs are unique across entities and resources. Arrays emitted by RedSun are stable-ID ordered. Component persistence is deliberately not part of this first scene slice.
+
 ## Assets
 
 Assets remain in open source formats where available: glTF, PNG, WAV/OGG, and MIDI are initial targets. Every import has a sidecar metadata document containing `asset_id`, `content_hash` (`sha256:<lowercase-hex>`), declared license, source/origin, type, and import settings. The content hash detects accidental modification; the asset ID preserves identity through renames.
