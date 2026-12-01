@@ -2,6 +2,7 @@
 
 pub mod ecs;
 pub mod package;
+pub mod project_io;
 pub mod scene;
 pub mod simulation;
 

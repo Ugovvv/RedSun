@@ -6,6 +6,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::ecs::{ComponentStore, EcsError, EntityRegistry};
+use crate::simulation::{ScheduledSystem, Tick};
 use crate::{Operation, ProjectState, Relation, ResourceKind, Revision, StableId};
 
 /// Current scene-document format version.
@@ -40,6 +41,9 @@ pub struct SceneEntity {
     /// Optional deterministic spatial component.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transform: Option<Transform>,
+    /// Optional fixed-point velocity component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub velocity: Option<TransformVelocity>,
 }
 
 /// A spatial component using fixed-point millimetres and millidegrees.
@@ -59,12 +63,27 @@ pub struct Transform {
     pub yaw_mdeg: i32,
 }
 
+/// Fixed-point velocity used by the first deterministic movement system.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransformVelocity {
+    /// X velocity in millimetres per second.
+    pub x_mm_per_second: i32,
+    /// Y velocity in millimetres per second.
+    pub y_mm_per_second: i32,
+    /// Z velocity in millimetres per second.
+    pub z_mm_per_second: i32,
+    /// Yaw velocity in millidegrees per second.
+    pub yaw_mdeg_per_second: i32,
+}
+
 /// Loaded scene data split into semantic state and deterministic ECS stores.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SceneRuntime {
     state: ProjectState,
     entities: EntityRegistry,
     transforms: ComponentStore<Transform>,
+    velocities: ComponentStore<TransformVelocity>,
 }
 
 impl SceneRuntime {
@@ -84,6 +103,17 @@ impl SceneRuntime {
     #[must_use]
     pub const fn transforms(&self) -> &ComponentStore<Transform> {
         &self.transforms
+    }
+
+    /// Returns mutable transform components for deterministic systems.
+    pub fn transforms_mut(&mut self) -> &mut ComponentStore<Transform> {
+        &mut self.transforms
+    }
+
+    /// Returns persisted velocity components.
+    #[must_use]
+    pub const fn velocities(&self) -> &ComponentStore<TransformVelocity> {
+        &self.velocities
     }
 }
 
@@ -115,6 +145,7 @@ impl SceneDocument {
                     id: entity.id,
                     name: entity.name.clone(),
                     transform: None,
+                    velocity: None,
                 })
                 .collect(),
             resources: state
@@ -134,14 +165,17 @@ impl SceneDocument {
     /// component data for entities that still exist.
     #[must_use]
     pub fn from_state_preserving_components(&self, state: &ProjectState) -> Self {
-        let transforms = self
+        let components = self
             .entities
             .iter()
-            .map(|entity| (entity.id, entity.transform))
+            .map(|entity| (entity.id, (entity.transform, entity.velocity)))
             .collect::<BTreeMap<_, _>>();
         let mut document = Self::from_state(self.scene_id, self.name.clone(), state);
         for entity in &mut document.entities {
-            entity.transform = transforms.get(&entity.id).copied().flatten();
+            if let Some((transform, velocity)) = components.get(&entity.id).copied() {
+                entity.transform = transform;
+                entity.velocity = velocity;
+            }
         }
         document
     }
@@ -155,6 +189,7 @@ impl SceneDocument {
         let state = self.clone().into_state()?;
         let mut entities = EntityRegistry::default();
         let mut transforms = ComponentStore::default();
+        let mut velocities = ComponentStore::default();
         for entity in self.entities {
             entities.spawn(entity.id).map_err(SceneError::Ecs)?;
             if let Some(transform) = entity.transform {
@@ -162,11 +197,20 @@ impl SceneDocument {
                     .attach(&mut transforms, entity.id, transform)
                     .map_err(SceneError::Ecs)?;
             }
+            if let Some(velocity) = entity.velocity {
+                if transforms.get(entity.id).is_none() {
+                    return Err(SceneError::VelocityWithoutTransform(entity.id));
+                }
+                entities
+                    .attach(&mut velocities, entity.id, velocity)
+                    .map_err(SceneError::Ecs)?;
+            }
         }
         Ok(SceneRuntime {
             state,
             entities,
             transforms,
+            velocities,
         })
     }
 
@@ -180,6 +224,7 @@ impl SceneDocument {
         let mut document = Self::from_state(scene_id, name, runtime.state());
         for entity in &mut document.entities {
             entity.transform = runtime.transforms().get(entity.id).copied();
+            entity.velocity = runtime.velocities().get(entity.id).copied();
         }
         document
     }
@@ -240,7 +285,7 @@ impl SceneDocument {
     /// Returns an error when JSON syntax/schema or semantic validation fails.
     pub fn parse_json(input: &str) -> Result<Self, SceneError> {
         let document: Self = serde_json::from_str(input).map_err(SceneError::Json)?;
-        document.clone().into_state()?;
+        document.clone().into_runtime()?;
         Ok(document)
     }
 
@@ -262,6 +307,43 @@ fn next_revision(revision: Revision) -> Revision {
     Revision::from_raw(revision.get().saturating_add(1))
 }
 
+/// Updates transforms from fixed-point velocities during one scheduler tick.
+#[derive(Debug, Default)]
+pub struct TransformIntegrationSystem;
+
+impl ScheduledSystem<SceneRuntime> for TransformIntegrationSystem {
+    fn run(&mut self, runtime: &mut SceneRuntime, tick: Tick) {
+        let updates = runtime
+            .velocities()
+            .iter()
+            .map(|(id, velocity)| (id, *velocity))
+            .collect::<Vec<_>>();
+        for (id, velocity) in updates {
+            if let Some(transform) = runtime.transforms_mut().get_mut(id) {
+                transform.x_mm =
+                    integrate(transform.x_mm, velocity.x_mm_per_second, tick.delta_micros);
+                transform.y_mm =
+                    integrate(transform.y_mm, velocity.y_mm_per_second, tick.delta_micros);
+                transform.z_mm =
+                    integrate(transform.z_mm, velocity.z_mm_per_second, tick.delta_micros);
+                transform.yaw_mdeg = integrate(
+                    transform.yaw_mdeg,
+                    velocity.yaw_mdeg_per_second,
+                    tick.delta_micros,
+                );
+            }
+        }
+    }
+}
+
+fn integrate(value: i32, velocity_per_second: i32, delta_micros: u32) -> i32 {
+    let delta = (i64::from(velocity_per_second) * i64::from(delta_micros)) / 1_000_000;
+    let clamped = i64::from(value)
+        .saturating_add(delta)
+        .clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+    i32::try_from(clamped).expect("clamped fixed-point value fits i32")
+}
+
 /// Scene loading or serialization failure.
 #[derive(Debug)]
 pub enum SceneError {
@@ -275,6 +357,8 @@ pub enum SceneError {
     Operation(crate::OperationError),
     /// ECS loading invariants failed.
     Ecs(EcsError),
+    /// A velocity needs an associated transform.
+    VelocityWithoutTransform(StableId),
 }
 
 impl fmt::Display for SceneError {
@@ -289,6 +373,9 @@ impl fmt::Display for SceneError {
                 write!(formatter, "scene violates project invariants: {error}")
             }
             Self::Ecs(error) => write!(formatter, "scene violates ECS invariants: {error}"),
+            Self::VelocityWithoutTransform(id) => {
+                write!(formatter, "entity {id} has velocity without transform")
+            }
         }
     }
 }
@@ -318,6 +405,12 @@ mod tests {
                     y_mm: 0,
                     z_mm: -500,
                     yaw_mdeg: 90_000,
+                }),
+                velocity: Some(TransformVelocity {
+                    x_mm_per_second: 1_000,
+                    y_mm_per_second: 0,
+                    z_mm_per_second: 0,
+                    yaw_mdeg_per_second: 0,
                 }),
             }],
             resources: vec![SceneResource {
@@ -372,6 +465,17 @@ mod tests {
             SceneDocument::from_runtime(SCENE_ID, "Main", &runtime),
             original
         );
+    }
+
+    #[test]
+    fn transform_integration_uses_the_fixed_scheduler_delta() {
+        let mut runtime = document().into_runtime().unwrap();
+        let mut scheduler = crate::simulation::FixedScheduler::new(500_000, 7).unwrap();
+        scheduler
+            .add_system(10, "transform_integration", TransformIntegrationSystem)
+            .unwrap();
+        scheduler.tick(&mut runtime);
+        assert_eq!(runtime.transforms().get(ENTITY_ID).unwrap().x_mm, 1_500);
     }
 
     #[test]

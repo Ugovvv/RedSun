@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use redsun_core::package::{ChangeSet, Project};
+use redsun_core::project_io::load_project;
 use redsun_core::scene::SceneDocument;
 use redsun_core::{ProjectManifest, ProjectState, StableId};
 
@@ -58,9 +59,12 @@ fn initialize(directory: &Path) -> Result<(), String> {
 }
 
 fn validate(directory: &Path) -> Result<(), String> {
-    let project = load_manifest(directory)?;
-    validate_scenes(&directory.join("scenes"))?;
-    println!("valid: {} ({})", directory.display(), project.project_id);
+    let project = load_project(directory).map_err(|error| error.to_string())?;
+    println!(
+        "valid: {} ({})",
+        directory.display(),
+        project.manifest().project_id
+    );
     Ok(())
 }
 
@@ -89,25 +93,6 @@ fn load_manifest(directory: &Path) -> Result<ProjectManifest, String> {
     let contents =
         fs::read_to_string(directory.join(MANIFEST)).map_err(|error| error.to_string())?;
     ProjectManifest::parse(&contents).map_err(|error| error.to_string())
-}
-
-fn validate_scenes(directory: &Path) -> Result<(), String> {
-    let entries = fs::read_dir(directory).map_err(|error| {
-        format!(
-            "cannot read scene directory {}: {error}",
-            directory.display()
-        )
-    })?;
-    for entry in entries {
-        let path = entry.map_err(|error| error.to_string())?.path();
-        if !path.is_file() || !path.to_string_lossy().ends_with(".scene.json") {
-            continue;
-        }
-        let contents = fs::read_to_string(&path).map_err(|error| error.to_string())?;
-        SceneDocument::parse_json(&contents)
-            .map_err(|error| format!("invalid scene {}: {error}", path.display()))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -28,13 +28,15 @@ A scene is a JSON object with no unknown top-level fields:
   "format_version": 1,
   "scene_id": "lower-case UUID",
   "name": "Main",
-  "entities": [{"id": "lower-case UUID", "name": "Player", "transform": {"x_mm": 0, "y_mm": 0, "z_mm": 0, "yaw_mdeg": 0}}],
+  "entities": [{"id": "lower-case UUID", "name": "Player", "transform": {"x_mm": 0, "y_mm": 0, "z_mm": 0, "yaw_mdeg": 0}, "velocity": {"x_mm_per_second": 0, "y_mm_per_second": 0, "z_mm_per_second": 0, "yaw_mdeg_per_second": 0}}],
   "resources": [{"id": "lower-case UUID", "kind": "Mesh", "path": "assets/player.glb", "content_hash": "sha256:<64 lower-case hex digits>"}],
   "relations": [{"source": "entity UUID", "target": "resource UUID", "kind": "Uses"}]
 }
 ```
 
-The v1 implementation validates that every relation endpoint exists, resource paths are project-relative and safe, hashes use the canonical SHA-256 form, and IDs are unique across entities and resources. Arrays emitted by RedSun are stable-ID ordered. The first persisted component is optional `transform`, represented with integer millimetres and millidegrees for deterministic behavior; further components follow the same explicit schema pattern.
+The v1 implementation validates that every relation endpoint exists, resource paths are project-relative and safe, hashes use the canonical SHA-256 form, and IDs are unique across entities and resources. Arrays emitted by RedSun are stable-ID ordered. The first persisted components are optional `transform` and `velocity`, represented with integer millimetres/millidegrees for deterministic behavior. A velocity requires a transform; further components follow the same explicit schema pattern.
+
+Project loading reads every `*.scene.json` file under `scenes/`, validates it independently, and keeps the resulting runtimes separated by `scene_id`. Duplicate scene IDs are rejected rather than merged.
 
 ## Assets
 
