@@ -1,6 +1,7 @@
 //! Deterministic, platform-independent project primitives for `RedSun`.
 
 pub mod ecs;
+pub mod package;
 pub mod simulation;
 
 use std::collections::{BTreeMap, BTreeSet};

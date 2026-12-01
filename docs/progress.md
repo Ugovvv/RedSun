@@ -6,7 +6,7 @@ Last updated: 2026-12-01
 
 - Repository initialized as a Rust workspace under dual MIT/Apache-2.0 licensing.
 - Initial architecture, project format, package format, module boundaries, budgets, and cross-platform test plan recorded.
-- Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; a fixed-step deterministic scheduler; first ECS component storage; and a headless CLI.
+- Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; fixed-step simulation; first ECS component storage; in-memory target/revision-checked package transactions; and a headless CLI.
 
 ## In progress
 
@@ -16,6 +16,7 @@ Last updated: 2026-12-01
 
 - Manifest parsing intentionally accepts only the currently specified v1 keys. Full project loading and on-disk scene/resource metadata are not implemented.
 - No renderer, window, asset importer, package applier, network stack, editor, or WASM runtime exists yet.
+- Package archive reading, dry-run reporting, permissions, signatures, persistent history, and test execution remain unimplemented; only the in-memory transaction core exists.
 - Windows compilation and execution are defined in CI but need a first successful hosted run and later real-hardware validation.
 - Performance, memory, distribution-size, GPU, and school-computer values are provisional until measured on reference hardware.
 
