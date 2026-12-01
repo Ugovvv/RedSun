@@ -28,13 +28,13 @@ A scene is a JSON object with no unknown top-level fields:
   "format_version": 1,
   "scene_id": "lower-case UUID",
   "name": "Main",
-  "entities": [{"id": "lower-case UUID", "name": "Player"}],
+  "entities": [{"id": "lower-case UUID", "name": "Player", "transform": {"x_mm": 0, "y_mm": 0, "z_mm": 0, "yaw_mdeg": 0}}],
   "resources": [{"id": "lower-case UUID", "kind": "Mesh", "path": "assets/player.glb", "content_hash": "sha256:<64 lower-case hex digits>"}],
   "relations": [{"source": "entity UUID", "target": "resource UUID", "kind": "Uses"}]
 }
 ```
 
-The v1 implementation validates that every relation endpoint exists, resource paths are project-relative and safe, hashes use the canonical SHA-256 form, and IDs are unique across entities and resources. Arrays emitted by RedSun are stable-ID ordered. Component persistence is deliberately not part of this first scene slice.
+The v1 implementation validates that every relation endpoint exists, resource paths are project-relative and safe, hashes use the canonical SHA-256 form, and IDs are unique across entities and resources. Arrays emitted by RedSun are stable-ID ordered. The first persisted component is optional `transform`, represented with integer millimetres and millidegrees for deterministic behavior; further components follow the same explicit schema pattern.
 
 ## Assets
 

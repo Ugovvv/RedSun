@@ -1,5 +1,6 @@
 //! Persistent scene snapshots and strict JSON conversion.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,26 @@ pub struct SceneEntity {
     pub id: StableId,
     /// Human-readable name.
     pub name: String,
+    /// Optional deterministic spatial component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transform: Option<Transform>,
+}
+
+/// A spatial component using fixed-point millimetres and millidegrees.
+///
+/// Integer storage avoids platform-dependent floating-point serialization and
+/// gives early deterministic simulation a stable unit convention.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Transform {
+    /// X position in millimetres.
+    pub x_mm: i32,
+    /// Y position in millimetres.
+    pub y_mm: i32,
+    /// Z position in millimetres.
+    pub z_mm: i32,
+    /// Yaw around the vertical axis in millidegrees.
+    pub yaw_mdeg: i32,
 }
 
 /// Persisted resource metadata.
@@ -64,6 +85,7 @@ impl SceneDocument {
                 .map(|entity| SceneEntity {
                     id: entity.id,
                     name: entity.name.clone(),
+                    transform: None,
                 })
                 .collect(),
             resources: state
@@ -77,6 +99,22 @@ impl SceneDocument {
                 .collect(),
             relations: state.relations().collect(),
         }
+    }
+
+    /// Rebuilds a scene snapshot from new state while retaining known
+    /// component data for entities that still exist.
+    #[must_use]
+    pub fn from_state_preserving_components(&self, state: &ProjectState) -> Self {
+        let transforms = self
+            .entities
+            .iter()
+            .map(|entity| (entity.id, entity.transform))
+            .collect::<BTreeMap<_, _>>();
+        let mut document = Self::from_state(self.scene_id, self.name.clone(), state);
+        for entity in &mut document.entities {
+            entity.transform = transforms.get(&entity.id).copied().flatten();
+        }
+        document
     }
 
     /// Converts the snapshot into a fresh validated project state.
@@ -205,6 +243,12 @@ mod tests {
             entities: vec![SceneEntity {
                 id: ENTITY_ID,
                 name: "Player".into(),
+                transform: Some(Transform {
+                    x_mm: 1_000,
+                    y_mm: 0,
+                    z_mm: -500,
+                    yaw_mdeg: 90_000,
+                }),
             }],
             resources: vec![SceneResource {
                 id: RESOURCE_ID,
@@ -231,6 +275,17 @@ mod tests {
         assert_eq!(
             state.resource(RESOURCE_ID).unwrap().kind,
             ResourceKind::Mesh
+        );
+    }
+
+    #[test]
+    fn rebuilding_state_preserves_known_components() {
+        let original = document();
+        let state = original.clone().into_state().unwrap();
+        let rebuilt = original.from_state_preserving_components(&state);
+        assert_eq!(
+            rebuilt.entities[0].transform,
+            original.entities[0].transform
         );
     }
 

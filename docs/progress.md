@@ -6,7 +6,7 @@ Last updated: 2026-12-01
 
 - Repository initialized as a Rust workspace under dual MIT/Apache-2.0 licensing.
 - Initial architecture, project format, package format, module boundaries, budgets, and cross-platform test plan recorded.
-- Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; fixed-step simulation; first ECS component storage; in-memory target/revision-checked package transactions with undo/redo history; and a headless CLI.
+- Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; fixed-step simulation; first ECS component storage; persisted deterministic transforms; in-memory target/revision-checked package transactions with undo/redo history; and a headless CLI.
 
 ## In progress
 

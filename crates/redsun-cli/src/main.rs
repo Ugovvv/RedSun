@@ -80,7 +80,7 @@ fn plan(project_directory: &Path, scene_path: &Path, change_set_path: &Path) -> 
     project
         .apply_change_set(&change_set)
         .map_err(|error| error.to_string())?;
-    let planned = SceneDocument::from_state(scene.scene_id, scene.name, project.state());
+    let planned = scene.from_state_preserving_components(project.state());
     print!("{}", planned.to_json().map_err(|error| error.to_string())?);
     Ok(())
 }
