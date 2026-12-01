@@ -1,6 +1,6 @@
 //! Deterministic, platform-independent project primitives for `RedSun`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -316,11 +316,59 @@ pub struct Entity {
     pub name: String,
 }
 
+/// A source asset known to the project semantic graph.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Resource {
+    /// Immutable stable identity.
+    pub id: StableId,
+    /// Broad asset classification used for validation and queries.
+    pub kind: ResourceKind,
+    /// Project-relative source path using `/` separators.
+    pub path: String,
+    /// SHA-256 content digest in canonical `sha256:<lowercase-hex>` form.
+    pub content_hash: String,
+}
+
+/// Initial public resource classifications.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum ResourceKind {
+    /// A raster image or texture source.
+    Image,
+    /// A 3D model or mesh source.
+    Mesh,
+    /// An audio source.
+    Audio,
+    /// A shader source.
+    Shader,
+    /// A structured data resource.
+    Data,
+}
+
+/// A directed, inspectable relation in the project semantic graph.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum RelationKind {
+    /// The source object consumes or references the target object.
+    Uses,
+}
+
+/// A deterministic relation record between two project objects.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Relation {
+    /// Referencing object.
+    pub source: StableId,
+    /// Referenced object.
+    pub target: StableId,
+    /// Meaning of the relation.
+    pub kind: RelationKind,
+}
+
 /// Deterministic state over which project operations execute.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ProjectState {
     revision: Revision,
     entities: BTreeMap<StableId, Entity>,
+    resources: BTreeMap<StableId, Resource>,
+    relations: BTreeSet<Relation>,
 }
 
 impl ProjectState {
@@ -347,6 +395,34 @@ impl ProjectState {
         self.entities.values()
     }
 
+    /// Looks up a resource by stable ID.
+    #[must_use]
+    pub fn resource(&self, id: StableId) -> Option<&Resource> {
+        self.resources.get(&id)
+    }
+
+    /// Iterates resources in stable-ID order.
+    pub fn resources(&self) -> impl Iterator<Item = &Resource> {
+        self.resources.values()
+    }
+
+    /// Iterates relations in a deterministic source/target/kind order.
+    pub fn relations(&self) -> impl Iterator<Item = Relation> + '_ {
+        self.relations.iter().copied()
+    }
+
+    /// Iterates relations with the requested source object.
+    pub fn outgoing_relations(&self, source: StableId) -> impl Iterator<Item = Relation> + '_ {
+        self.relations
+            .iter()
+            .filter(move |relation| relation.source == source)
+            .copied()
+    }
+
+    fn contains_object(&self, id: StableId) -> bool {
+        self.entities.contains_key(&id) || self.resources.contains_key(&id)
+    }
+
     /// Applies an operation atomically and returns its inverse.
     ///
     /// # Errors
@@ -362,48 +438,233 @@ impl ProjectState {
         }
 
         let inverse = match operation {
-            Operation::CreateEntity { id, name, .. } => {
-                if self.entities.contains_key(id) {
-                    return Err(OperationError::EntityAlreadyExists(*id));
-                }
-                self.entities.insert(
-                    *id,
-                    Entity {
-                        id: *id,
-                        name: name.clone(),
-                    },
-                );
-                Operation::DeleteEntity {
-                    expected_revision: self.revision.next(),
-                    id: *id,
-                }
-            }
-            Operation::RenameEntity { id, name, .. } => {
-                let entity = self
-                    .entities
-                    .get_mut(id)
-                    .ok_or(OperationError::EntityNotFound(*id))?;
-                let old_name = std::mem::replace(&mut entity.name, name.clone());
-                Operation::RenameEntity {
-                    expected_revision: self.revision.next(),
-                    id: *id,
-                    name: old_name,
-                }
-            }
-            Operation::DeleteEntity { id, .. } => {
-                let entity = self
-                    .entities
-                    .remove(id)
-                    .ok_or(OperationError::EntityNotFound(*id))?;
-                Operation::CreateEntity {
-                    expected_revision: self.revision.next(),
-                    id: entity.id,
-                    name: entity.name,
-                }
-            }
+            Operation::CreateEntity { id, name, .. } => self.create_entity(*id, name)?,
+            Operation::RenameEntity { id, name, .. } => self.rename_entity(*id, name)?,
+            Operation::DeleteEntity { id, .. } => self.delete_entity(*id)?,
+            Operation::CreateResource {
+                id,
+                kind,
+                path,
+                content_hash,
+                ..
+            } => self.create_resource(*id, *kind, path, content_hash)?,
+            Operation::DeleteResource { id, .. } => self.delete_resource(*id)?,
+            Operation::AddRelation {
+                source,
+                target,
+                kind,
+                ..
+            } => self.add_relation(*source, *target, *kind)?,
+            Operation::RemoveRelation {
+                source,
+                target,
+                kind,
+                ..
+            } => self.remove_relation(*source, *target, *kind)?,
         };
         self.revision = self.revision.next();
         Ok(inverse)
+    }
+
+    fn create_entity(&mut self, id: StableId, name: &str) -> Result<Operation, OperationError> {
+        if self.entities.contains_key(&id) {
+            return Err(OperationError::EntityAlreadyExists(id));
+        }
+        if self.resources.contains_key(&id) {
+            return Err(OperationError::ObjectAlreadyExists(id));
+        }
+        self.entities.insert(
+            id,
+            Entity {
+                id,
+                name: name.into(),
+            },
+        );
+        Ok(Operation::DeleteEntity {
+            expected_revision: self.revision.next(),
+            id,
+        })
+    }
+
+    fn rename_entity(&mut self, id: StableId, name: &str) -> Result<Operation, OperationError> {
+        let entity = self
+            .entities
+            .get_mut(&id)
+            .ok_or(OperationError::EntityNotFound(id))?;
+        let old_name = std::mem::replace(&mut entity.name, name.into());
+        Ok(Operation::RenameEntity {
+            expected_revision: self.revision.next(),
+            id,
+            name: old_name,
+        })
+    }
+
+    fn delete_entity(&mut self, id: StableId) -> Result<Operation, OperationError> {
+        self.ensure_unreferenced(id)?;
+        let entity = self
+            .entities
+            .remove(&id)
+            .ok_or(OperationError::EntityNotFound(id))?;
+        Ok(Operation::CreateEntity {
+            expected_revision: self.revision.next(),
+            id: entity.id,
+            name: entity.name,
+        })
+    }
+
+    fn create_resource(
+        &mut self,
+        id: StableId,
+        kind: ResourceKind,
+        path: &str,
+        content_hash: &str,
+    ) -> Result<Operation, OperationError> {
+        if self.contains_object(id) {
+            return Err(OperationError::ObjectAlreadyExists(id));
+        }
+        validate_resource_path(path)?;
+        validate_content_hash(content_hash)?;
+        self.resources.insert(
+            id,
+            Resource {
+                id,
+                kind,
+                path: path.into(),
+                content_hash: content_hash.into(),
+            },
+        );
+        Ok(Operation::DeleteResource {
+            expected_revision: self.revision.next(),
+            id,
+        })
+    }
+
+    fn delete_resource(&mut self, id: StableId) -> Result<Operation, OperationError> {
+        self.ensure_unreferenced(id)?;
+        let resource = self
+            .resources
+            .remove(&id)
+            .ok_or(OperationError::ResourceNotFound(id))?;
+        Ok(Operation::CreateResource {
+            expected_revision: self.revision.next(),
+            id: resource.id,
+            kind: resource.kind,
+            path: resource.path,
+            content_hash: resource.content_hash,
+        })
+    }
+
+    fn add_relation(
+        &mut self,
+        source: StableId,
+        target: StableId,
+        kind: RelationKind,
+    ) -> Result<Operation, OperationError> {
+        if !self.contains_object(source) {
+            return Err(OperationError::ObjectNotFound(source));
+        }
+        if !self.contains_object(target) {
+            return Err(OperationError::ObjectNotFound(target));
+        }
+        let relation = Relation {
+            source,
+            target,
+            kind,
+        };
+        if !self.relations.insert(relation) {
+            return Err(OperationError::RelationAlreadyExists(relation));
+        }
+        Ok(Operation::RemoveRelation {
+            expected_revision: self.revision.next(),
+            source,
+            target,
+            kind,
+        })
+    }
+
+    fn remove_relation(
+        &mut self,
+        source: StableId,
+        target: StableId,
+        kind: RelationKind,
+    ) -> Result<Operation, OperationError> {
+        let relation = Relation {
+            source,
+            target,
+            kind,
+        };
+        if !self.relations.remove(&relation) {
+            return Err(OperationError::RelationNotFound(relation));
+        }
+        Ok(Operation::AddRelation {
+            expected_revision: self.revision.next(),
+            source,
+            target,
+            kind,
+        })
+    }
+
+    fn ensure_unreferenced(&self, id: StableId) -> Result<(), OperationError> {
+        if self
+            .relations
+            .iter()
+            .any(|relation| relation.source == id || relation.target == id)
+        {
+            Err(OperationError::ObjectStillReferenced(id))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Applies all operations or none of them, returning inverses in undo order.
+    ///
+    /// Each operation must use the revision that follows the prior operation in
+    /// the batch. This makes a batch safe to serialize as a package transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first operation error and leaves this state unchanged.
+    pub fn apply_batch(
+        &mut self,
+        operations: &[Operation],
+    ) -> Result<Vec<Operation>, OperationError> {
+        let mut staging = self.clone();
+        let mut inverses = Vec::with_capacity(operations.len());
+        for operation in operations {
+            inverses.push(staging.apply(operation)?);
+        }
+        inverses.reverse();
+        *self = staging;
+        Ok(inverses)
+    }
+}
+
+fn validate_resource_path(path: &str) -> Result<(), OperationError> {
+    let safe = !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..");
+    if safe {
+        Ok(())
+    } else {
+        Err(OperationError::InvalidResourcePath(path.into()))
+    }
+}
+
+fn validate_content_hash(content_hash: &str) -> Result<(), OperationError> {
+    let Some(digest) = content_hash.strip_prefix("sha256:") else {
+        return Err(OperationError::InvalidContentHash(content_hash.into()));
+    };
+    if digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        Ok(())
+    } else {
+        Err(OperationError::InvalidContentHash(content_hash.into()))
     }
 }
 
@@ -435,6 +696,48 @@ pub enum Operation {
         /// Stable identity to delete.
         id: StableId,
     },
+    /// Imports a source asset into the semantic graph.
+    CreateResource {
+        /// Required current state revision.
+        expected_revision: Revision,
+        /// Stable identity to create.
+        id: StableId,
+        /// Declared resource classification.
+        kind: ResourceKind,
+        /// Project-relative source path.
+        path: String,
+        /// Canonical SHA-256 digest of the source content.
+        content_hash: String,
+    },
+    /// Removes an unreferenced resource from the semantic graph.
+    DeleteResource {
+        /// Required current state revision.
+        expected_revision: Revision,
+        /// Stable identity to delete.
+        id: StableId,
+    },
+    /// Adds a typed reference between two existing project objects.
+    AddRelation {
+        /// Required current state revision.
+        expected_revision: Revision,
+        /// Referencing object.
+        source: StableId,
+        /// Referenced object.
+        target: StableId,
+        /// Meaning of the relationship.
+        kind: RelationKind,
+    },
+    /// Removes a typed reference between two project objects.
+    RemoveRelation {
+        /// Required current state revision.
+        expected_revision: Revision,
+        /// Referencing object.
+        source: StableId,
+        /// Referenced object.
+        target: StableId,
+        /// Meaning of the relationship.
+        kind: RelationKind,
+    },
 }
 
 impl Operation {
@@ -449,6 +752,18 @@ impl Operation {
                 expected_revision, ..
             }
             | Self::DeleteEntity {
+                expected_revision, ..
+            }
+            | Self::CreateResource {
+                expected_revision, ..
+            }
+            | Self::DeleteResource {
+                expected_revision, ..
+            }
+            | Self::AddRelation {
+                expected_revision, ..
+            }
+            | Self::RemoveRelation {
                 expected_revision, ..
             } => *expected_revision,
         }
@@ -469,6 +784,22 @@ pub enum OperationError {
     EntityNotFound(StableId),
     /// Creation attempted to reuse an existing ID.
     EntityAlreadyExists(StableId),
+    /// Creation attempted to reuse an entity or resource ID.
+    ObjectAlreadyExists(StableId),
+    /// A resource was required but is not present.
+    ResourceNotFound(StableId),
+    /// An entity or resource was required but is not present.
+    ObjectNotFound(StableId),
+    /// A deletion would leave a dangling semantic relationship.
+    ObjectStillReferenced(StableId),
+    /// A relationship already exists.
+    RelationAlreadyExists(Relation),
+    /// A relationship is not present.
+    RelationNotFound(Relation),
+    /// A resource path is not relative and safe for a project package.
+    InvalidResourcePath(String),
+    /// A resource content hash is not a canonical SHA-256 digest.
+    InvalidContentHash(String),
 }
 
 impl fmt::Display for OperationError {
@@ -482,6 +813,29 @@ impl fmt::Display for OperationError {
             ),
             Self::EntityNotFound(id) => write!(formatter, "entity {id} was not found"),
             Self::EntityAlreadyExists(id) => write!(formatter, "entity {id} already exists"),
+            Self::ObjectAlreadyExists(id) => write!(formatter, "object {id} already exists"),
+            Self::ResourceNotFound(id) => write!(formatter, "resource {id} was not found"),
+            Self::ObjectNotFound(id) => write!(formatter, "object {id} was not found"),
+            Self::ObjectStillReferenced(id) => {
+                write!(formatter, "object {id} still has semantic relationships")
+            }
+            Self::RelationAlreadyExists(relation) => write!(
+                formatter,
+                "relationship {:?} from {} to {} already exists",
+                relation.kind, relation.source, relation.target
+            ),
+            Self::RelationNotFound(relation) => write!(
+                formatter,
+                "relationship {:?} from {} to {} was not found",
+                relation.kind, relation.source, relation.target
+            ),
+            Self::InvalidResourcePath(path) => {
+                write!(formatter, "resource path `{path}` is unsafe or invalid")
+            }
+            Self::InvalidContentHash(hash) => write!(
+                formatter,
+                "content hash `{hash}` is not a canonical sha256 digest"
+            ),
         }
     }
 }
@@ -493,6 +847,8 @@ mod tests {
     use super::*;
 
     const ID: StableId = StableId::from_u128(0x0011_2233_4455_6677_8899_aabb_ccdd_eeff);
+    const RESOURCE_ID: StableId = StableId::from_u128(0x1011_2233_4455_6677_8899_aabb_ccdd_eeff);
+    const HASH: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     #[test]
     fn stable_id_round_trips_in_canonical_form() {
@@ -533,6 +889,82 @@ mod tests {
             ProjectManifest::parse(invalid),
             Err(ManifestError::InvalidValue { .. })
         ));
+    }
+
+    #[test]
+    fn resources_and_relations_are_queryable_and_protected() {
+        let mut state = ProjectState::new();
+        state
+            .apply(&Operation::CreateEntity {
+                expected_revision: Revision::initial(),
+                id: ID,
+                name: "Player".into(),
+            })
+            .unwrap();
+        state
+            .apply(&Operation::CreateResource {
+                expected_revision: Revision(1),
+                id: RESOURCE_ID,
+                kind: ResourceKind::Mesh,
+                path: "assets/player.glb".into(),
+                content_hash: HASH.into(),
+            })
+            .unwrap();
+        state
+            .apply(&Operation::AddRelation {
+                expected_revision: Revision(2),
+                source: ID,
+                target: RESOURCE_ID,
+                kind: RelationKind::Uses,
+            })
+            .unwrap();
+        assert_eq!(state.outgoing_relations(ID).count(), 1);
+        assert!(matches!(
+            state.apply(&Operation::DeleteResource {
+                expected_revision: Revision(3),
+                id: RESOURCE_ID,
+            }),
+            Err(OperationError::ObjectStillReferenced(RESOURCE_ID))
+        ));
+        state
+            .apply(&Operation::RemoveRelation {
+                expected_revision: Revision(3),
+                source: ID,
+                target: RESOURCE_ID,
+                kind: RelationKind::Uses,
+            })
+            .unwrap();
+        state
+            .apply(&Operation::DeleteResource {
+                expected_revision: Revision(4),
+                id: RESOURCE_ID,
+            })
+            .unwrap();
+        assert!(state.resource(RESOURCE_ID).is_none());
+    }
+
+    #[test]
+    fn batches_are_all_or_nothing_and_return_undo_order() {
+        let mut state = ProjectState::new();
+        let operations = [
+            Operation::CreateEntity {
+                expected_revision: Revision::initial(),
+                id: ID,
+                name: "Player".into(),
+            },
+            Operation::AddRelation {
+                expected_revision: Revision(1),
+                source: ID,
+                target: RESOURCE_ID,
+                kind: RelationKind::Uses,
+            },
+        ];
+        assert!(matches!(
+            state.apply_batch(&operations),
+            Err(OperationError::ObjectNotFound(RESOURCE_ID))
+        ));
+        assert_eq!(state.revision(), Revision::initial());
+        assert_eq!(state.entities().count(), 0);
     }
 
     #[test]

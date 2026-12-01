@@ -23,8 +23,8 @@ Planned crates are created only when their boundary is implementable and testabl
 
 Invariants:
 
-- Persistent references use stable IDs, never memory addresses or filenames.
+- Persistent references use stable IDs, never memory addresses or filenames. The first graph implementation has entities, resources and typed `Uses` relations.
 - Observable collections use a specified deterministic order.
-- An operation either changes all targeted state or leaves it unchanged.
+- An operation or batch either changes all targeted state or leaves it unchanged; a batch applies in staging and returns inverses in undo order.
 - Every mutating operation has a tested inverse before it becomes public. Undo restores semantic content; revisions remain monotonic so stale writes cannot become valid again.
 - `unsafe` is forbidden in the workspace until a measured need and an invariant-focused review justify it.
