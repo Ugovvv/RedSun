@@ -1,0 +1,34 @@
+# RedSun
+
+RedSun is an open-source, offline-first game-creation ecosystem. The project is being built incrementally around a deterministic data core, typed operations, inspectable project files, and the same capabilities for people, tools, and AI agents.
+
+## Current state
+
+Phase 0 is documented and Phase 1 has a deliberately small, tested foundation:
+
+- stable, platform-independent IDs;
+- deterministic project state and revisions;
+- typed, reversible project operations;
+- a headless CLI that creates and validates a minimal project.
+
+Rendering, editors, networking, packages, and game content are not implemented yet. See [progress.md](docs/progress.md) for the precise status.
+
+## Quick start
+
+```sh
+cargo test --workspace
+cargo run -p redsun-cli -- init examples/minimal
+cargo run -p redsun-cli -- validate examples/minimal
+```
+
+## Repository map
+
+- `crates/redsun-core`: portable domain model; it must not depend on windows, GPU, or UI code.
+- `crates/redsun-cli`: headless entry point for automation and validation.
+- `docs/adr`: architecture decision records.
+- `docs/specs`: versioned public-format specifications.
+- `docs/architecture`: module boundaries and build/test strategy.
+
+## License
+
+Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. New third-party dependencies need an ADR with rationale, license, portability impact, performance impact, and alternatives.

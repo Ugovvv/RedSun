@@ -1,0 +1,33 @@
+# RedSun Change Package Format v1 (draft)
+
+Status: draft. A package describes a transaction, not a file replacement.
+
+## Archive layout
+
+```text
+manifest.json
+ops.json
+assets/
+tests/
+hashes.json
+```
+
+The archive encoding and optional signature scheme are deliberately deferred; the logical layout is stable now.
+
+## Manifest requirements
+
+The manifest declares package ID and version, intended project ID, base revision/hash, minimum engine and project-format versions, requested permissions, capability tier, dependencies, WASM presence, and required validations. A package that targets another project or an incompatible major format is rejected.
+
+## Operation requirements
+
+`ops.json` holds ordered typed operations. Each write carries an expected revision or expected target hash. Supported seed operations are `create_entity`, `rename_entity`, and `delete_entity`; the format is extensible through versioned operation names. An unknown required operation is rejected.
+
+## Application procedure
+
+1. Validate archive paths, hashes, manifest compatibility, permissions, and declared dependencies.
+2. Build a dry-run diff and detect revision/precondition conflicts.
+3. Obtain human confirmation for deletions, permission elevation, and executable content.
+4. Apply in a staging area; either all operations validate or none are committed.
+5. Run declared validation/tests. On failure, restore the pre-application snapshot and record the result.
+
+Packages cannot reference paths outside the project root and cannot run native code. Future WASM support is explicitly capability-scoped and requires a separate confirmation step.
