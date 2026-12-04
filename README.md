@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # RedSun
 
 RedSun is an open-source, offline-first game-creation ecosystem. The project is being built incrementally around a deterministic data core, typed operations, inspectable project files, and the same capabilities for people, tools, and AI agents.
@@ -39,3 +40,6 @@ cargo run -p redsun-cli -- apply examples/minimal examples/minimal/scenes/000000
 ## License
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. New third-party dependencies need an ADR with rationale, license, portability impact, performance impact, and alternatives.
+=======
+# RedSun
+>>>>>>> 0875bcd (Initial commit)
