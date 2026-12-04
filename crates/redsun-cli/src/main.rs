@@ -18,6 +18,7 @@ use redsun_core::transaction::{
     project_revision, recover_transaction,
 };
 use redsun_core::{ProjectManifest, ProjectState, StableId};
+use redsun_render::d3::{RetroStyle, StylePreset, default_camera, render_3d, sandbox_scene};
 use redsun_render::diff::{compare, diff_image};
 use redsun_render::drawlist::DrawList;
 use redsun_render::png;
@@ -60,6 +61,12 @@ fn run(arguments: &[String]) -> Result<(), String> {
         }
         [command, path] if command == "revision" => revision(Path::new(path)),
         [command] if command == "gpu-info" => gpu_info(),
+        [command, output, style] if command == "render3d" => {
+            render3d(Path::new(output), style, "0")
+        }
+        [command, output, style, time] if command == "render3d" => {
+            render3d(Path::new(output), style, time)
+        }
         [command, project, prefix] if command == "render-compare" => {
             render_compare(Path::new(project), Path::new(prefix), "0")
         }
@@ -101,7 +108,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
     }
 }
 
-const USAGE: &str = "usage: redsun-cli <init|validate|revision> <project-directory> | simulate <project-directory> <ticks> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes | plan-tx <project-directory> <transaction.json> | apply-tx <project-directory> <transaction.json> --yes | recover-tx <project-directory> <transaction-id> <resume|rollback> --yes | render <project-directory> <output.png> [ticks] [--gpu] | render-compare <project-directory> <output-prefix> [ticks] | gpu-info";
+const USAGE: &str = "usage: redsun-cli <init|validate|revision> <project-directory> | simulate <project-directory> <ticks> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes | plan-tx <project-directory> <transaction.json> | apply-tx <project-directory> <transaction.json> --yes | recover-tx <project-directory> <transaction-id> <resume|rollback> --yes | render <project-directory> <output.png> [ticks] [--gpu] | render-compare <project-directory> <output-prefix> [ticks] | gpu-info | render3d <output.png> <modern|psx|n64|crt|gameboy> [seconds]";
 
 fn initialize(directory: &Path) -> Result<(), String> {
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
@@ -281,6 +288,29 @@ fn render_compare(directory: &Path, prefix: &Path, ticks: &str) -> Result<(), St
         } else {
             ""
         }
+    );
+    Ok(())
+}
+
+/// Renders the built-in 3D sandbox in a console look to a 640x480 PNG.
+fn render3d(output: &Path, style: &str, seconds: &str) -> Result<(), String> {
+    let preset = StylePreset::from_name(style)
+        .ok_or_else(|| "style must be modern, psx, n64, crt or gameboy".to_owned())?;
+    let seconds = seconds
+        .parse::<f32>()
+        .map_err(|_| "seconds must be a number".to_owned())?;
+    let image = render_3d(
+        &sandbox_scene(seconds),
+        &default_camera(),
+        &RetroStyle::preset(preset),
+        640,
+        480,
+    )
+    .map_err(|error| error.to_string())?;
+    write_png(output, &image)?;
+    println!(
+        "rendered the sandbox in {style} style at t={seconds}s -> {}",
+        output.display()
     );
     Ok(())
 }

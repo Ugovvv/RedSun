@@ -19,6 +19,7 @@ Initial crates:
 - `redsun-core`: IDs, revisions, project state, operations, validation, deterministic primitives, the first ECS storage, project loading, derived project revisions and journaled multi-scene transactions.
 - `redsun-render`: backend-neutral `DrawList`, the `Renderer` trait (the RHI), the deterministic integer-math software backend, image comparison, a top-down 2D scene view and a dependency-free PNG encoder. Depends on `redsun-core` only; `redsun-core` never depends on it.
 - `redsun-gfx-wgpu`: the wgpu `Renderer` backend (offscreen draw and readback) and adapter listing. Depends on `redsun-render`; nothing depends on it except the CLI behind its `gpu` feature. Needs Rust 1.87 or newer.
+- `redsun-studio`: egui/eframe editor window. It draws the `redsun-render::d3` sandbox on the CPU into a texture and shows outliner, style settings, inspector and log. Needs Rust 1.87+ and OpenGL 3.3.
 - `redsun-viewer`: `ViewerState` (fixed-step simulation, camera, pause, reload; no window, unit-tested) plus the `redsun-viewer` binary using winit 0.30 and `redsun-gfx-wgpu::window::WindowRenderer`. Needs Rust 1.87+.
 - `redsun-cli`: headless automation boundary. It may depend on `redsun-core` and `redsun-render`; `redsun-core` never depends on it.
 

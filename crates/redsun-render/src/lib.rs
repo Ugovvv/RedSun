@@ -5,6 +5,7 @@
 //! GPU, window or driver, which makes it usable for headless AI feedback and
 //! for image regression tests in CI.
 
+pub mod d3;
 pub mod diff;
 pub mod drawlist;
 pub mod framebuffer;

@@ -42,6 +42,16 @@ cargo run -p redsun-cli --features gpu -- render-compare examples/render-demo /t
 cargo test -p redsun-gfx-wgpu -- --nocapture
 ```
 
+RedSun Studio (first editor window: 3D sandbox with a selectable console look, scene list, inspector and log; needs OpenGL 3.3):
+
+```sh
+cargo run --release -p redsun-studio
+cargo run --release -p redsun-studio -- --style crt
+cargo run -p redsun-cli -- render3d /tmp/sandbox.png psx 2   # headless: modern|psx|n64|crt|gameboy
+```
+
+In the viewport: W A S D move, Q and E down and up, Shift faster, drag to look, Space pauses.
+
 Live viewer (opens a window; Space pause, R reload, +/- or wheel zoom, arrows pan, Esc quit):
 
 ```sh
@@ -66,6 +76,7 @@ cargo run -p redsun-cli -- revision /tmp/redsun-demo
 - `crates/redsun-core`: portable domain model; it must not depend on windows, GPU, or UI code.
 - `crates/redsun-render`: deterministic software renderer and PNG output (first rendering backend, no GPU).
 - `crates/redsun-gfx-wgpu`: GPU backend on wgpu (Vulkan/DX12/GL). Optional; excluded from default members.
+- `crates/redsun-studio`: the editor window (egui). Optional; excluded from default members.
 - `crates/redsun-viewer`: live window (winit + wgpu) over a testable `ViewerState`. Optional; excluded from default members.
 - `crates/redsun-cli`: headless entry point for automation and validation.
 - `docs/adr`: architecture decision records.

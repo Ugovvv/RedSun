@@ -1,0 +1,13 @@
+[package]
+name = "redsun-studio"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+redsun-render = { path = "../redsun-render" }
+eframe = { version = "0.32", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }

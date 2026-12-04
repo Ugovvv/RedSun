@@ -29,10 +29,16 @@ jobs:
         run: cargo test --workspace -- --nocapture
         env:
           REDSUN_REQUIRE_GPU: "1"
-      - name: Tests (Windows: GPU tests are skipped if no adapter exists)
+      - name: Tests (non-Linux; GPU tests are skipped if no adapter exists)
         if: runner.os != 'Linux'
         run: cargo test --workspace -- --nocapture
-      - run: cargo clippy -p redsun-viewer --all-targets -- -D warnings
+      - run: cargo clippy -p redsun-viewer -p redsun-studio --all-targets -- -D warnings
+      - name: Render the 3D sandbox in every console look
+        shell: bash
+        run: |
+          for style in modern psx n64 crt gameboy; do
+            cargo run -p redsun-cli -- render3d "$RUNNER_TEMP/sandbox-$style.png" $style 2
+          done
       - run: cargo clippy -p redsun-cli --features gpu --all-targets -- -D warnings
       - name: List graphics adapters
         continue-on-error: true
