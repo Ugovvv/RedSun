@@ -5,6 +5,7 @@ pub mod package;
 pub mod project_io;
 pub mod scene;
 pub mod simulation;
+pub mod transaction;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

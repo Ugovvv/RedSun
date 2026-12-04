@@ -1,0 +1,33 @@
+{
+  "id": "00000000-0000-0000-0000-000000000030",
+  "target_project_id": "00000000-0000-0000-0000-000000000010",
+  "expected_project_revision": "sha256:d81563f5d0f32c3fcf81e531407e5eded9557cf78da7f3c89f3f06a1a1ad4c72",
+  "scenes": [
+    {
+      "scene_id": "00000000-0000-0000-0000-000000000011",
+      "base_revision": 0,
+      "operations": [
+        {
+          "CreateEntity": {
+            "expected_revision": 0,
+            "id": "00000000-0000-0000-0000-000000000031",
+            "name": "Player One"
+          }
+        }
+      ]
+    },
+    {
+      "scene_id": "00000000-0000-0000-0000-000000000012",
+      "base_revision": 0,
+      "operations": [
+        {
+          "CreateEntity": {
+            "expected_revision": 0,
+            "id": "00000000-0000-0000-0000-000000000032",
+            "name": "Player Two"
+          }
+        }
+      ]
+    }
+  ]
+}

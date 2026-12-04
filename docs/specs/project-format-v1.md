@@ -44,6 +44,10 @@ Assets remain in open source formats where available: glTF, PNG, WAV/OGG, and MI
 
 `redsun-cli validate` reads every asset referenced by every scene and rejects the project if its bytes do not match the recorded SHA-256 digest. This check happens before a project is considered valid for further tooling.
 
+## Project revision
+
+A project revision identifies the exact content of a project across sessions. It is derived, never stored: `sha256:` followed by the SHA-256 of the domain tag `redsun-project-revision-v1`, the project ID, and, for every scene in stable scene-ID order, the scene ID and the SHA-256 of its canonical JSON. Formatting and file names do not affect it; any change to scene content, including the digest of a referenced asset, does. `redsun-cli revision <project>` prints it. See ADR 0008.
+
 ## Versioning and migration
 
 Readers reject unknown major format versions. Migrations are explicit, monotonic, idempotent, and covered by before/after fixtures. Derived indexes can always be rebuilt from source files.

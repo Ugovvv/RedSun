@@ -18,6 +18,23 @@ The initial implementation provides the in-memory transaction core: it verifies 
 
 The transaction document is now serializable as strict JSON with `id`, `target_project_id`, `base_revision`, and `operations`; syntax decoding does not apply it. The receiver still validates the target, base revision and each operation before it changes state. This JSON document is the precursor to `ops.json`, not the full archive manifest.
 
+## Project transactions (multi-scene)
+
+A project transaction changes several scenes as one unit. It is strict JSON:
+
+```json
+{
+  "id": "lower-case UUID",
+  "target_project_id": "lower-case UUID",
+  "expected_project_revision": "sha256:<64 lower-case hex digits>",
+  "scenes": [
+    {"scene_id": "lower-case UUID", "base_revision": 0, "operations": [{"CreateEntity": {"expected_revision": 0, "id": "lower-case UUID", "name": "Player"}}]}
+  ]
+}
+```
+
+`expected_project_revision` is the project revision the transaction was planned against; a project that has changed since is rejected as stale. `base_revision` is the semantic revision of the loaded scene (its item count) and each operation carries its own expected revision. Scenes apply in stable scene-ID order. `redsun-cli plan-tx` is read-only; `apply-tx ... --yes` commits; `recover-tx ... <resume|rollback> --yes` resolves an interrupted commit. Every resource a planned scene references must exist with the declared digest before anything is written. Staging, history, journal and recovery rules are in ADR 0008. This document is the precursor to `ops.json`, not the archive manifest.
+
 ## Manifest requirements
 
 The manifest declares package ID and version, intended project ID, base revision/hash, minimum engine and project-format versions, requested permissions, capability tier, dependencies, WASM presence, and required validations. A package that targets another project or an incompatible major format is rejected.

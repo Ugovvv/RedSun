@@ -19,6 +19,41 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - name: Software Vulkan/GL drivers (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libegl1 libgl1-mesa-dri
+      - name: Tests (GPU tests are required to run on Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --workspace -- --nocapture
+        env:
+          REDSUN_REQUIRE_GPU: "1"
+      - name: Tests (non-Linux; GPU tests are skipped if no adapter exists)
+        if: runner.os != 'Linux'
+        run: cargo test --workspace -- --nocapture
+      - run: cargo clippy -p redsun-viewer -p redsun-studio --all-targets -- -D warnings
+      - name: Render the 3D sandbox in every console look
+        shell: bash
+        run: |
+          for style in modern psx n64 crt gameboy; do
+            cargo run -p redsun-cli -- render3d "$RUNNER_TEMP/sandbox-$style.png" $style 2
+          done
+      - run: cargo clippy -p redsun-cli --features gpu --all-targets -- -D warnings
+      - name: List graphics adapters
+        continue-on-error: true
+        run: cargo run -p redsun-cli --features gpu -- gpu-info
       - run: cargo run -p redsun-cli -- validate examples/minimal
       - run: cargo run -p redsun-cli -- plan examples/minimal examples/minimal/scenes/00000000-0000-0000-0000-000000000011.scene.json examples/change-sets/create-player.json
+      - name: Render the demo and compare with the reference image
+        shell: bash
+        run: |
+          cargo run -p redsun-cli -- render examples/render-demo "$RUNNER_TEMP/arena-60.png" 60
+          cmp "$RUNNER_TEMP/arena-60.png" examples/render-demo/expected-60.png
+      - run: cargo run -p redsun-cli -- plan-tx examples/minimal examples/transactions/create-two-players.json
+      - name: Apply a multi-scene transaction to a copy
+        shell: bash
+        run: |
+          cp -r examples/minimal "$RUNNER_TEMP/redsun-demo"
+          cargo run -p redsun-cli -- apply-tx "$RUNNER_TEMP/redsun-demo" examples/transactions/create-two-players.json --yes
+          cargo run -p redsun-cli -- validate "$RUNNER_TEMP/redsun-demo"
