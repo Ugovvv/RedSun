@@ -37,5 +37,5 @@ Alternatives considered:
 - There is no lock. Concurrent writers are detected by the revision check at planning and again after commit, but a window between those two exists. An advisory lock is deferred.
 - Computing a revision reads and canonicalizes every scene, so its cost grows with project size. Cached digests are a later optimization; the budget is not yet measured.
 - Changing how the digest is computed requires a new domain tag and an explicit migration.
-- `fs::rename` replacing an existing file on Windows needs its first hosted CI result and later real-hardware confirmation.
+- `fs::rename` replacing an existing file worked on the hosted `windows-latest` runner (2026-12-04), with the same resulting revision hash as Linux; real-hardware confirmation is still pending.
 - The single-scene commands from ADR 0007 remain. They now also verify the files and digests of the planned scene's resources before any write, the same check transactions use.
