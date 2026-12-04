@@ -2,6 +2,14 @@
 members = [
     "crates/redsun-core",
     "crates/redsun-cli",
+    "crates/redsun-render",
+    "crates/redsun-gfx-wgpu",
+    "crates/redsun-viewer",
+]
+default-members = [
+    "crates/redsun-core",
+    "crates/redsun-cli",
+    "crates/redsun-render",
 ]
 resolver = "3"
 

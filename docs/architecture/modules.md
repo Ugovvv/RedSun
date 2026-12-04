@@ -16,8 +16,11 @@ Studio / Agent API / Package CLI / Player
 
 Initial crates:
 
-- `redsun-core`: IDs, revisions, project state, operations, validation, deterministic primitives and the first ECS storage.
-- `redsun-cli`: headless automation boundary. It may depend on `redsun-core`; `redsun-core` never depends on it.
+- `redsun-core`: IDs, revisions, project state, operations, validation, deterministic primitives, the first ECS storage, project loading, derived project revisions and journaled multi-scene transactions.
+- `redsun-render`: backend-neutral `DrawList`, the `Renderer` trait (the RHI), the deterministic integer-math software backend, image comparison, a top-down 2D scene view and a dependency-free PNG encoder. Depends on `redsun-core` only; `redsun-core` never depends on it.
+- `redsun-gfx-wgpu`: the wgpu `Renderer` backend (offscreen draw and readback) and adapter listing. Depends on `redsun-render`; nothing depends on it except the CLI behind its `gpu` feature. Needs Rust 1.87 or newer.
+- `redsun-viewer`: `ViewerState` (fixed-step simulation, camera, pause, reload; no window, unit-tested) plus the `redsun-viewer` binary using winit 0.30 and `redsun-gfx-wgpu::window::WindowRenderer`. Needs Rust 1.87+.
+- `redsun-cli`: headless automation boundary. It may depend on `redsun-core` and `redsun-render`; `redsun-core` never depends on it.
 
 Planned crates are created only when their boundary is implementable and testable: `redsun-project`, `redsun-ecs`, `redsun-assets`, `redsun-ops`, `redsun-platform`, `redsun-gfx`, then product crates.
 

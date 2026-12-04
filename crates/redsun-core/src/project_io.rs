@@ -17,9 +17,16 @@ use crate::{ManifestError, ProjectManifest, StableId};
 pub struct LoadedProject {
     manifest: ProjectManifest,
     scenes: BTreeMap<StableId, SceneRuntime>,
+    scene_files: BTreeMap<StableId, String>,
 }
 
 impl LoadedProject {
+    /// Returns the project-relative, `/`-separated file that holds a scene.
+    #[must_use]
+    pub fn scene_file(&self, id: StableId) -> Option<&str> {
+        self.scene_files.get(&id).map(String::as_str)
+    }
+
     /// Returns the project manifest.
     #[must_use]
     pub const fn manifest(&self) -> &ProjectManifest {
@@ -84,6 +91,7 @@ pub fn load_project(directory: &Path) -> Result<LoadedProject, ProjectLoadError>
     }
     paths.sort();
     let mut scenes = BTreeMap::new();
+    let mut scene_files = BTreeMap::new();
     for path in paths {
         let text = fs::read_to_string(&path).map_err(|source| ProjectLoadError::Read {
             path: path.clone(),
@@ -104,9 +112,18 @@ pub fn load_project(directory: &Path) -> Result<LoadedProject, ProjectLoadError>
         if scenes.insert(id, runtime).is_some() {
             return Err(ProjectLoadError::DuplicateSceneId { path, id });
         }
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        scene_files.insert(id, format!("scenes/{file_name}"));
     }
     verify_assets(directory, &scenes)?;
-    Ok(LoadedProject { manifest, scenes })
+    Ok(LoadedProject {
+        manifest,
+        scenes,
+        scene_files,
+    })
 }
 
 /// Commits one validated change set to one persisted scene with a durable backup.
@@ -145,6 +162,17 @@ pub fn apply_scene_change(
         .map_err(SceneCommitError::ChangeSet)?;
     let planned = scene.from_state_preserving_components(project.state());
     let staged = planned.to_json().map_err(SceneCommitError::Scene)?;
+    // Resources created by this change must exist with their declared digest
+    // before anything is written; otherwise the commit would leave the project
+    // unloadable.
+    let planned_runtime = SceneDocument::parse_json(&staged)
+        .and_then(SceneDocument::into_runtime)
+        .map_err(SceneCommitError::Scene)?;
+    verify_assets(
+        directory,
+        &BTreeMap::from([(planned.scene_id, planned_runtime)]),
+    )
+    .map_err(SceneCommitError::ProjectLoad)?;
 
     let redsun_directory = directory.join(".redsun");
     let staging_directory = redsun_directory.join("staging");
@@ -273,7 +301,10 @@ pub fn recover_scene_change(
     })
 }
 
-fn pending_scene_path(directory: &Path, recorded: &str) -> Result<PathBuf, SceneCommitError> {
+pub(crate) fn pending_scene_path(
+    directory: &Path,
+    recorded: &str,
+) -> Result<PathBuf, SceneCommitError> {
     let relative = Path::new(recorded);
     if relative.is_absolute()
         || relative
@@ -439,7 +470,7 @@ impl fmt::Display for SceneCommitError {
 
 impl std::error::Error for SceneCommitError {}
 
-fn verify_assets(
+pub(crate) fn verify_assets(
     directory: &Path,
     scenes: &BTreeMap<StableId, SceneRuntime>,
 ) -> Result<(), ProjectLoadError> {
@@ -653,6 +684,61 @@ mod tests {
         .into_state()
         .expect("committed state valid");
         assert!(committed.entity(StableId::from_u128(6)).is_some());
+        fs::remove_dir_all(&directory).expect("remove exact temporary fixture directory");
+    }
+
+    fn create_resource_change_set(change_set_id: u128, path: &str, hash: &str) -> ChangeSet {
+        ChangeSet {
+            id: StableId::from_u128(change_set_id),
+            target_project_id: StableId::from_u128(1),
+            base_revision: crate::Revision::initial(),
+            operations: vec![crate::Operation::CreateResource {
+                expected_revision: crate::Revision::initial(),
+                id: StableId::from_u128(0x40),
+                kind: crate::ResourceKind::Data,
+                path: path.into(),
+                content_hash: hash.into(),
+            }],
+        }
+    }
+
+    #[test]
+    fn a_change_creating_a_resource_is_checked_against_its_file_before_any_write() {
+        let directory = temporary_project_directory();
+        write_fixture(&directory);
+        let scene_path = directory.join("scenes/empty.scene.json");
+        let original = fs::read_to_string(&scene_path).expect("scene readable");
+
+        let missing = create_resource_change_set(8, "assets/absent.txt", HASH);
+        assert!(matches!(
+            apply_scene_change(&directory, &scene_path, &missing),
+            Err(SceneCommitError::ProjectLoad(
+                ProjectLoadError::AssetRead { .. }
+            ))
+        ));
+        let wrong_hash = create_resource_change_set(
+            9,
+            "assets/hello.txt",
+            &format!("sha256:{}", "0".repeat(64)),
+        );
+        assert!(matches!(
+            apply_scene_change(&directory, &scene_path, &wrong_hash),
+            Err(SceneCommitError::ProjectLoad(
+                ProjectLoadError::AssetHashMismatch { .. }
+            ))
+        ));
+        assert_eq!(
+            fs::read_to_string(&scene_path).expect("scene readable"),
+            original
+        );
+        assert!(
+            !directory.join(".redsun").exists(),
+            "rejected changes leave no residue"
+        );
+
+        let valid = create_resource_change_set(10, "assets/hello.txt", HASH);
+        apply_scene_change(&directory, &scene_path, &valid).expect("matching file is accepted");
+        load_project(&directory).expect("project stays valid after the commit");
         fs::remove_dir_all(&directory).expect("remove exact temporary fixture directory");
     }
 

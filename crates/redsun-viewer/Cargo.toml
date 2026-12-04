@@ -1,0 +1,15 @@
+[package]
+name = "redsun-viewer"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+redsun-core = { path = "../redsun-core" }
+redsun-render = { path = "../redsun-render" }
+redsun-gfx-wgpu = { path = "../redsun-gfx-wgpu" }
+winit = "0.30"

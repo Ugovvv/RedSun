@@ -1,0 +1,17 @@
+[package]
+name = "redsun-gfx-wgpu"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+redsun-render = { path = "../redsun-render" }
+wgpu = { version = "30", default-features = false, features = ["vulkan", "dx12", "gles", "wgsl"] }
+pollster = "0.4"
+
+[dev-dependencies]
+redsun-core = { path = "../redsun-core" }

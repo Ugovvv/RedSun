@@ -7,20 +7,29 @@ Last updated: 2026-12-01
 - Repository initialized as a Rust workspace under dual MIT/Apache-2.0 licensing.
 - Initial architecture, project format, package format, module boundaries, budgets, and cross-platform test plan recorded.
 - Phase 1 seed implemented: stable IDs; deterministic entities, resources and semantic relations; reversible atomic operations/batches; strict v1 manifest parsing; fixed-step simulation; first ECS component storage; persisted transforms loaded into ECS runtime stores; in-memory target/revision-checked package transactions with undo/redo history; and a headless CLI.
+- Derived project revision (SHA-256 of canonical scene content) and journaled multi-scene transactions: all-or-nothing planning, asset verification before any write, staged commit with backups, post-commit revision check, and explicit resume/rollback recovery (ADR 0008). CLI: `revision`, `plan-tx`, `apply-tx --yes`, `recover-tx --yes`. 17 new tests.
+- Single-scene `apply` now verifies the files and digests of the planned scene's resources before any write (test: missing file and wrong hash are refused, nothing written). Core suite: 45 tests plus 1 CLI test.
+- `redsun-render`: deterministic software renderer (top-down 2D, integer math) with a dependency-free PNG encoder, `redsun-cli render <project> <out.png> [ticks]`, and byte-exact reference images checked by tests and CI (ADR 0009). The images were also checked with an independent zlib/CRC decoder and by eye.
+- `Renderer` trait (RHI), backend-neutral `DrawList`, image comparison, and `redsun-gfx-wgpu` (wgpu 30 offscreen backend) with CLI `gpu-info`, `render --gpu`, `render-compare` behind the `gpu` feature (ADR 0010). On the cloud development machine's software GL adapter (llvmpipe) GPU output was byte-identical to the software reference in 6 scenarios; Confirmed on real hardware by the project owner (2026-12-03, Fedora/Nobara): Intel HD Graphics 620 (KBL GT2) via Vulkan (Mesa 25.2.6) produced 0 differing pixels in all 6 comparison scenarios and in `render-compare`; the same machine also exposes llvmpipe (Vulkan) and the Intel GPU through GL. Not yet run on AMD, NVIDIA, Windows (DX12/WARP) or any school computer.
+- `redsun-viewer`: live window with the demo scene (ADR 0011). Logic is unit-tested (7 tests); the window itself has NOT been run: the cloud machine has no display GPU, and under Xvfb it fails cleanly with a clear error. Needs a real run on Fedora.
 
 ## In progress
 
-- Phase 1: extend the data core from the seed model to resources, scenes, ECS, persistent project loading, and deterministic simulation. The headless CLI can now run the transform system for a fixed tick count and emit the resulting scene snapshots.
+- Phase 1: extend the data core from the seed model to resources, scenes, ECS, persistent project loading, and deterministic simulation.
 
 ## Known limitations
 
 - The CLI loads and validates manifests, all persisted scene snapshots (each preserving its own runtime), and the SHA-256 digest of every scene-referenced asset.
-- No renderer, window, asset importer, package applier, network stack, editor, or WASM runtime exists yet.
-- Package archive reading, permissions, signatures, and test execution remain unimplemented. The CLI has a read-only `plan` command, an explicitly confirmed `apply` command that stages a change and retains history, and an explicitly confirmed `recover` command that can resume or discard an interrupted staged replacement; change sets are not yet archives or complete packages.
-- Windows compilation and execution are defined in CI but need a first successful hosted run and later real-hardware validation.
+- The renderer is CPU-only 2D: no yaw, textures, meshes, 3D or lighting; the GPU backend only fills rectangles. No window, asset importer, package archive reader, network stack, editor, or WASM runtime exists yet.
+- Package archive reading, permissions, signatures, and test execution remain unimplemented. Change sets and project transactions are JSON documents, not yet archives or complete packages.
+- Multi-scene commits are not one atomic filesystem action: a crash mid-commit leaves mixed scenes until `recover-tx` runs. There is no lock between concurrent writers; staleness is detected by the revision check before and after the commit (ADR 0008).
+- Computing a project revision reads every scene, so its cost grows with project size; it has not been measured.
+- Windows compilation and execution are defined in CI but need a first successful hosted run and later real-hardware validation. This includes `fs::rename` replacing an existing file, which the commit protocol relies on.
 - Performance, memory, distribution-size, GPU, and school-computer values are provisional until measured on reference hardware.
 
 ## Next steps
 
-1. Design project-wide/multi-scene transactions and a persistent project revision.
+1. Run the GPU comparison on Windows (DX12) and other GPU vendors and record the results; then a window with a surface and persistent GPU resources showing the live scene.
 2. Run and record Windows CI; collect the school hardware inventory when access is available.
+3. Operations that add or remove resources together with their asset files, so a transaction can carry assets.
+4. Package archive layout (`manifest.json`, `ops.json`, `hashes.json`) reader that produces a `ProjectTransaction`.

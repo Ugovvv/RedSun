@@ -7,6 +7,12 @@ license.workspace = true
 
 [dependencies]
 redsun-core = { path = "../redsun-core" }
+redsun-render = { path = "../redsun-render" }
+redsun-gfx-wgpu = { path = "../redsun-gfx-wgpu", optional = true }
+
+[features]
+# GPU rendering through wgpu. Needs Rust 1.87 or newer and a longer build.
+gpu = ["dep:redsun-gfx-wgpu"]
 
 [lints]
 workspace = true

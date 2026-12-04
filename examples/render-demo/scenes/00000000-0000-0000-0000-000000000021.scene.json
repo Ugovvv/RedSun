@@ -1,0 +1,15 @@
+{
+  "format_version": 1,
+  "scene_id": "00000000-0000-0000-0000-000000000021",
+  "name": "Arena",
+  "entities": [
+    { "id": "00000000-0000-0000-0000-000000000101", "name": "Hero", "transform": { "x_mm": 0, "y_mm": 0, "z_mm": 1, "yaw_mdeg": 0 }, "velocity": { "x_mm_per_second": 2000, "y_mm_per_second": 1000, "z_mm_per_second": 0, "yaw_mdeg_per_second": 0 } },
+    { "id": "00000000-0000-0000-0000-000000000102", "name": "Crate A", "transform": { "x_mm": 3000, "y_mm": 2000, "z_mm": 0, "yaw_mdeg": 0 } },
+    { "id": "00000000-0000-0000-0000-000000000103", "name": "Crate B", "transform": { "x_mm": -2500, "y_mm": 1500, "z_mm": 0, "yaw_mdeg": 0 } },
+    { "id": "00000000-0000-0000-0000-000000000104", "name": "Pillar", "transform": { "x_mm": 1000, "y_mm": -3000, "z_mm": 2, "yaw_mdeg": 0 } },
+    { "id": "00000000-0000-0000-0000-000000000105", "name": "Statue", "transform": { "x_mm": -3000, "y_mm": -2000, "z_mm": 0, "yaw_mdeg": 0 } },
+    { "id": "00000000-0000-0000-0000-000000000106", "name": "Invisible marker" }
+  ],
+  "resources": [],
+  "relations": []
+}
