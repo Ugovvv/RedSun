@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["engine/core", "engine/math", "engine/world", "engine/assets", "tools/redsun-cli"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "UNLICENSED"
+
+[workspace.dependencies]
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+thiserror = "2"
+gltf = { version = "1", default-features = false, features = ["utils", "import", "names", "extensions", "KHR_texture_transform", "KHR_materials_emissive_strength"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+redsun-core = { path = "engine/core" }
+redsun-math = { path = "engine/math" }
+redsun-world = { path = "engine/world" }
+redsun-assets = { path = "engine/assets" }

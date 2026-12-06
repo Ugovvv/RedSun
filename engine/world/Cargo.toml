@@ -1,0 +1,11 @@
+[package]
+name = "redsun-world"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+redsun-core.workspace = true
+redsun-math.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
