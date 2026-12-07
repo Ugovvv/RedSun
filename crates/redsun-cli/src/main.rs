@@ -1,5 +1,7 @@
 //! Headless entry point for deterministic `RedSun` project checks.
 
+mod model_cli;
+
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -104,11 +106,15 @@ fn run(arguments: &[String]) -> Result<(), String> {
         {
             recover_transaction_command(Path::new(project), transaction_id, action)
         }
+        [command, path] if command == "inspect-model" => model_cli::inspect(Path::new(path)),
+        [command, path, output, options @ ..] if command == "render-model" => {
+            model_cli::render(Path::new(path), Path::new(output), options)
+        }
         _ => Err(USAGE.into()),
     }
 }
 
-const USAGE: &str = "usage: redsun-cli <init|validate|revision> <project-directory> | simulate <project-directory> <ticks> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes | plan-tx <project-directory> <transaction.json> | apply-tx <project-directory> <transaction.json> --yes | recover-tx <project-directory> <transaction-id> <resume|rollback> --yes | render <project-directory> <output.png> [ticks] [--gpu] | render-compare <project-directory> <output-prefix> [ticks] | gpu-info | render3d <output.png> <modern|psx|n64|crt|gameboy> [seconds]";
+const USAGE: &str = "usage: redsun-cli <init|validate|revision> <project-directory> | simulate <project-directory> <ticks> | plan <project-directory> <scene-file> <change-set.json> | apply <project-directory> <scene-file> <change-set.json> --yes | recover <project-directory> <change-set-id> <resume|discard> --yes | plan-tx <project-directory> <transaction.json> | apply-tx <project-directory> <transaction.json> --yes | recover-tx <project-directory> <transaction-id> <resume|rollback> --yes | render <project-directory> <output.png> [ticks] [--gpu] | render-compare <project-directory> <output-prefix> [ticks] | gpu-info | render3d <output.png> <modern|psx|n64|crt|gameboy> [seconds] | inspect-model <model.glb> | render-model <model.glb> <output.png> [rest|clip-name] [seconds] [yaw-degrees]";
 
 fn initialize(directory: &Path) -> Result<(), String> {
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;

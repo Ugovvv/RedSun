@@ -1,0 +1,152 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "single skin",
+      "ok": true,
+      "detail": "1 skins"
+    },
+    {
+      "name": "joint set matches preset",
+      "ok": true,
+      "detail": "missing=[] extra=[]"
+    },
+    {
+      "name": "animation clips match preset",
+      "ok": true,
+      "detail": "got=['Falling', 'Idle', 'Jump_Loop', 'Jump_Start', 'Landing', 'Run', 'Walk']"
+    },
+    {
+      "name": "inverse bind matrices",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "primitive has skin attributes",
+      "ok": true,
+      "detail": "['JOINTS_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'WEIGHTS_0']"
+    },
+    {
+      "name": "weights sum to 1",
+      "ok": true,
+      "detail": "min=1.00000 max=1.00000"
+    },
+    {
+      "name": "joint indices in range",
+      "ok": true,
+      "detail": "max=21"
+    },
+    {
+      "name": "no vertex without influence",
+      "ok": true,
+      "detail": "0 bad"
+    },
+    {
+      "name": "Falling: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Falling: time strictly increasing",
+      "ok": true,
+      "detail": "25 keys"
+    },
+    {
+      "name": "Idle: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Idle: time strictly increasing",
+      "ok": true,
+      "detail": "91 keys"
+    },
+    {
+      "name": "Jump_Loop: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Jump_Loop: time strictly increasing",
+      "ok": true,
+      "detail": "21 keys"
+    },
+    {
+      "name": "Jump_Start: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Jump_Start: time strictly increasing",
+      "ok": true,
+      "detail": "12 keys"
+    },
+    {
+      "name": "Landing: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Landing: time strictly increasing",
+      "ok": true,
+      "detail": "14 keys"
+    },
+    {
+      "name": "Run: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Run: time strictly increasing",
+      "ok": true,
+      "detail": "17 keys"
+    },
+    {
+      "name": "Walk: channel targets a joint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Walk: time strictly increasing",
+      "ok": true,
+      "detail": "25 keys"
+    },
+    {
+      "name": "textures embedded",
+      "ok": true,
+      "detail": "3 images"
+    },
+    {
+      "name": "triangle count preserved (no simplification)",
+      "ok": true,
+      "detail": "source=3996 rigged=3996"
+    },
+    {
+      "name": "texture count preserved",
+      "ok": true,
+      "detail": "source=3 rigged=3"
+    }
+  ],
+  "stats": {
+    "joints": 22,
+    "vertices": 11460,
+    "weight_sum_min_max": [
+      0.9999999031424522,
+      1.0000001192092896
+    ],
+    "max_influences": 4,
+    "triangles": 3996,
+    "clip_seconds": {
+      "Falling": 0.8,
+      "Idle": 3.0,
+      "Jump_Loop": 0.6667,
+      "Jump_Start": 0.3667,
+      "Landing": 0.4333,
+      "Run": 0.5333,
+      "Walk": 0.8
+    },
+    "source_triangles": 3996
+  },
+  "script_version": "1.0.0",
+  "blender": "5.3.0"
+}

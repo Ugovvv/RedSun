@@ -15,6 +15,7 @@
 
 pub mod math;
 pub mod mesh;
+pub mod model;
 pub mod raster;
 pub mod sandbox;
 pub mod style;

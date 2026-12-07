@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "name": "red",
+  "description": "Red (RedSun mascot). Humanoid-22 skeleton for the Meshy-generated low-poly model: stylized proportions, fused mitten hands, wide trousers, no finger bones.",
+  "source": { "forward_axis": "-Y", "left_axis": "+X", "expected_triangles": 3996 },
+  "units": "Landmarks are in units of character height H (bbox height). x: from bbox centre x, y: from bbox centre y (forward is -y), z: from the feet (ground).",
+  "skeleton": {
+    "template": "humanoid-22",
+    "bones": [
+      { "name": "Hips",     "head": [0, 0, 0.33], "tail": [0, 0, 0.40], "parent": null,        "radius": 0.13, "zmin": 0.25 },
+      { "name": "Spine",    "head": [0, 0, 0.40], "tail": [0, 0, 0.48], "parent": "Hips",      "radius": 0.12, "zmin": 0.25 },
+      { "name": "Spine1",   "head": [0, 0, 0.48], "tail": [0, 0, 0.56], "parent": "Spine",     "radius": 0.12, "zmin": 0.25 },
+      { "name": "Spine2",   "head": [0, 0, 0.56], "tail": [0, 0, 0.64], "parent": "Spine1",    "radius": 0.13, "zmin": 0.25 },
+      { "name": "Neck",     "head": [0, 0, 0.64], "tail": [0, -0.005, 0.70], "parent": "Spine2", "radius": 0.06, "zmin": 0.25 },
+      { "name": "Head",     "head": [0, -0.005, 0.70], "tail": [0, -0.005, 1.0], "parent": "Neck", "radius": 0.30 },
+      { "name": "Shoulder", "sides": true, "head": [0.03, 0, 0.64], "tail": [0.10, 0, 0.64], "parent": "Spine2", "radius": 0.05, "zmin": 0.30, "x_fade": [0.05, 0.11] },
+      { "name": "Arm",      "sides": true, "head": [0.10, 0, 0.64], "tail": [0.15, 0, 0.47], "parent": "Shoulder", "radius": 0.05, "zmin": 0.30, "x_fade": [0.085, 0.125], "x_fade_zmin": 0.40 },
+      { "name": "ForeArm",  "sides": true, "head": [0.15, 0, 0.47], "tail": [0.155, -0.005, 0.40], "parent": "Arm", "radius": 0.045, "zmin": 0.30, "x_fade": [0.085, 0.125], "x_fade_zmin": 0.40 },
+      { "name": "Hand",     "sides": true, "head": [0.155, -0.005, 0.40], "tail": [0.155, -0.005, 0.34], "parent": "ForeArm", "radius": 0.055, "zmin": 0.30, "x_fade": [0.085, 0.125], "x_fade_zmin": 0.40 },
+      { "name": "UpLeg",    "sides": true, "head": [0.10, 0, 0.33], "tail": [0.10, -0.005, 0.17], "parent": "Hips", "radius": 0.08, "zmax": 0.52 },
+      { "name": "Leg",      "sides": true, "head": [0.10, -0.005, 0.17], "tail": [0.10, 0, 0.05], "parent": "UpLeg", "radius": 0.10, "zmax": 0.52 },
+      { "name": "Foot",     "sides": true, "head": [0.10, 0, 0.05], "tail": [0.10, -0.10, 0.01], "parent": "Leg", "radius": 0.09, "zmax": 0.52 },
+      { "name": "ToeBase",  "sides": true, "head": [0.10, -0.10, 0.01], "tail": [0.10, -0.17, 0.01], "parent": "Foot", "radius": 0.07, "zmax": 0.52 }
+    ]
+  },
+  "weights": {
+    "falloff": 3.0,
+    "max_influences": 4,
+    "min_weight": 0.005,
+    "side_tolerance": 0.02,
+    "head_bone": "Head", "neck_bone": "Neck", "fallback_bone": "Spine2",
+    "head_full_above": 0.76, "head_blend_from": 0.68
+  },
+  "motion": {
+    "idle_head_droop_deg": 6,
+    "walk_stride_scale": 1.0,
+    "run_stride_scale": 1.0
+  },
+  "clips": [
+    { "name": "Idle",       "generator": "idle",       "frames": 90, "loop": true  },
+    { "name": "Walk",       "generator": "walk",       "frames": 24, "loop": true  },
+    { "name": "Run",        "generator": "run",        "frames": 16, "loop": true  },
+    { "name": "Jump_Start", "generator": "jump_start", "frames": 12, "loop": false },
+    { "name": "Jump_Loop",  "generator": "jump_loop",  "frames": 20, "loop": true  },
+    { "name": "Falling",    "generator": "falling",    "frames": 24, "loop": true  },
+    { "name": "Landing",    "generator": "landing",    "frames": 14, "loop": false }
+  ],
+  "export": { "fps": 30, "image_format": "AUTO" }
+}

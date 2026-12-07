@@ -1,0 +1,22 @@
+[package]
+name = "redsun-assets"
+description = "Backend-neutral model, skeleton and animation data, plus the glTF/GLB importer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["import"]
+# The GLB/glTF importer. Without it the crate is dependency-free (data types, sampling, skinning).
+import = ["dep:gltf", "dep:image", "dep:sha2"]
+
+[dependencies]
+gltf = { version = "1", default-features = false, features = ["names", "extensions", "KHR_texture_transform"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
+sha2 = { workspace = true, optional = true }
+
+[lints]
+workspace = true

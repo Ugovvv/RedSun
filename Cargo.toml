@@ -3,6 +3,7 @@ members = [
     "crates/redsun-core",
     "crates/redsun-cli",
     "crates/redsun-render",
+    "crates/redsun-assets",
     "crates/redsun-gfx-wgpu",
     "crates/redsun-viewer",
     "crates/redsun-studio",
@@ -11,6 +12,7 @@ default-members = [
     "crates/redsun-core",
     "crates/redsun-cli",
     "crates/redsun-render",
+    "crates/redsun-assets",
 ]
 resolver = "3"
 

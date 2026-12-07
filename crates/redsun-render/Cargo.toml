@@ -10,6 +10,9 @@ workspace = true
 
 [dependencies]
 redsun-core = { path = "../redsun-core" }
+# Data types, skinning and clip sampling only; the importer stays out of the renderer.
+redsun-assets = { path = "../redsun-assets", default-features = false }
 
 [dev-dependencies]
+redsun-assets = { path = "../redsun-assets" }
 sha2.workspace = true
